@@ -15,6 +15,12 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b 1
 )
 
+python -c "import websockets" >nul 2>&1
+if %ERRORLEVEL% NEQ 0 (
+    echo [INFO] Menyiapkan modul websockets...
+    python -m pip install websockets
+)
+
 python main.py
 if %ERRORLEVEL% NEQ 0 (
     pause

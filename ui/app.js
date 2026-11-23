@@ -41,24 +41,52 @@ function closeModal(id) {
   document.getElementById(id).classList.remove("open");
 }
 
-// WebSocket setup
+// WebSocket setup with auto-fallback to HTTP polling
+let pollingTimer = null;
+
+function startFallbackPolling() {
+  if (!pollingTimer) {
+    pollingTimer = setInterval(loadDownloads, 1000);
+  }
+}
+
+function stopFallbackPolling() {
+  if (pollingTimer) {
+    clearInterval(pollingTimer);
+    pollingTimer = null;
+  }
+}
+
 function setupWebSocket() {
-  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const wsUrl = `${protocol}//${window.location.host}/ws`;
-  ws = new WebSocket(wsUrl);
+  try {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsUrl = `${protocol}//${window.location.host}/ws`;
+    ws = new WebSocket(wsUrl);
 
-  ws.onmessage = (event) => {
-    try {
-      const msg = JSON.parse(event.data);
-      handleWsMessage(msg);
-    } catch (e) {
-      console.error("WS Parse error", e);
-    }
-  };
+    ws.onopen = () => {
+      stopFallbackPolling();
+    };
 
-  ws.onclose = () => {
-    setTimeout(setupWebSocket, 3000);
-  };
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        handleWsMessage(msg);
+      } catch (e) {
+        console.error("WS Parse error", e);
+      }
+    };
+
+    ws.onerror = () => {
+      startFallbackPolling();
+    };
+
+    ws.onclose = () => {
+      startFallbackPolling();
+      setTimeout(setupWebSocket, 4000);
+    };
+  } catch (e) {
+    startFallbackPolling();
+  }
 }
 
 function handleWsMessage(msg) {
