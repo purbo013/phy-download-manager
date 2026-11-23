@@ -1,0 +1,530 @@
+// State
+let downloads = [];
+let currentCategory = "all";
+let selectedDownloadId = null;
+let currentDetailId = null;
+let ws = null;
+let probeResultData = null;
+
+// Helpers
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return "0 B";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+}
+
+function formatSpeed(bps) {
+  if (!bps || bps <= 0) return "0 KB/s";
+  return formatBytes(bps) + "/s";
+}
+
+function formatETA(downloaded, total, speed) {
+  if (!total || total <= 0 || !speed || speed <= 0) return "-";
+  const remaining = total - downloaded;
+  if (remaining <= 0) return "0s";
+  const seconds = Math.floor(remaining / speed);
+  if (seconds < 60) return seconds + "d";
+  const minutes = Math.floor(seconds / 60);
+  const remSec = seconds % 60;
+  if (minutes < 60) return `${minutes}m ${remSec}d`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}j ${minutes % 60}m`;
+}
+
+// Modal controls
+function openModal(id) {
+  document.getElementById(id).classList.add("open");
+}
+function closeModal(id) {
+  document.getElementById(id).classList.remove("open");
+}
+
+// WebSocket setup
+function setupWebSocket() {
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const wsUrl = `${protocol}//${window.location.host}/ws`;
+  ws = new WebSocket(wsUrl);
+
+  ws.onmessage = (event) => {
+    try {
+      const msg = JSON.parse(event.data);
+      handleWsMessage(msg);
+    } catch (e) {
+      console.error("WS Parse error", e);
+    }
+  };
+
+  ws.onclose = () => {
+    setTimeout(setupWebSocket, 3000);
+  };
+}
+
+function handleWsMessage(msg) {
+  if (msg.type === "progress") {
+    const item = downloads.find((d) => d.id === msg.download_id);
+    if (item) {
+      item.downloaded_bytes = msg.downloaded_bytes;
+      item.total_bytes = msg.total_bytes;
+      item.speed_bps = msg.speed_bps;
+      item.status = msg.status;
+      item.segments = msg.segments;
+      updateTableRow(item);
+      updateCounts();
+      if (currentDetailId === item.id) {
+        updateDetailModal(item);
+      }
+    }
+  } else if (msg.type === "media_progress") {
+    const item = downloads.find((d) => d.id === msg.download_id);
+    if (item) {
+      item.progress_percent = msg.progress;
+      item.speed_str = msg.speed_str;
+      item.status = msg.status;
+      updateTableRow(item);
+      updateCounts();
+    }
+  } else if (msg.type === "completed" || msg.type === "paused" || msg.type === "item_added" || msg.type === "item_deleted") {
+    loadDownloads();
+  }
+}
+
+// API Calls
+async function loadDownloads() {
+  try {
+    const res = await fetch("/api/downloads");
+    downloads = await res.json();
+    renderTable();
+    updateCounts();
+  } catch (err) {
+    console.error("Error loading downloads:", err);
+  }
+}
+
+function updateCounts() {
+  document.getElementById("countAll").textContent = downloads.length;
+  document.getElementById("countDownloading").textContent = downloads.filter((d) => d.status === "downloading").length;
+  document.getElementById("countCompleted").textContent = downloads.filter((d) => d.status === "completed").length;
+  document.getElementById("countPaused").textContent = downloads.filter((d) => d.status === "paused" || d.status === "queued").length;
+
+  const categories = ["Videos", "Music", "Programs", "Documents", "Compressed"];
+  categories.forEach((cat) => {
+    const el = document.getElementById("count" + cat);
+    if (el) {
+      el.textContent = downloads.filter((d) => d.category === cat).length;
+    }
+  });
+}
+
+function renderTable() {
+  const tbody = document.getElementById("downloadTableBody");
+  tbody.innerHTML = "";
+
+  const filtered = downloads.filter((d) => {
+    if (currentCategory === "all") return true;
+    if (currentCategory === "downloading") return d.status === "downloading";
+    if (currentCategory === "completed") return d.status === "completed";
+    if (currentCategory === "paused") return d.status === "paused" || d.status === "queued";
+    return d.category === currentCategory;
+  });
+
+  const emptyState = document.getElementById("emptyState");
+  if (filtered.length === 0) {
+    emptyState.style.display = "flex";
+  } else {
+    emptyState.style.display = "none";
+  }
+
+  filtered.forEach((d, index) => {
+    const tr = document.createElement("tr");
+    tr.id = `row-${d.id}`;
+    if (selectedDownloadId === d.id) tr.classList.add("selected");
+
+    tr.onclick = (e) => {
+      if (e.target.closest("button")) return;
+      document.querySelectorAll("tbody tr").forEach((r) => r.classList.remove("selected"));
+      tr.classList.add("selected");
+      selectedDownloadId = d.id;
+    };
+
+    tr.ondblclick = () => {
+      openDetailModal(d.id);
+    };
+
+    tr.innerHTML = getRowHTML(d, index + 1);
+    tbody.appendChild(tr);
+  });
+}
+
+function getRowHTML(d, rowNum) {
+  let percent = 0;
+  if (d.progress_percent !== undefined) {
+    percent = d.progress_percent;
+  } else if (d.total_bytes > 0) {
+    percent = Math.min(100, Math.floor((d.downloaded_bytes / d.total_bytes) * 100));
+  } else if (d.status === "completed") {
+    percent = 100;
+  }
+
+  const speedText = d.speed_str ? d.speed_str : formatSpeed(d.speed_bps);
+  const etaText = formatETA(d.downloaded_bytes, d.total_bytes, d.speed_bps);
+
+  return `
+    <td>${rowNum}</td>
+    <td>
+      <div class="file-name-cell" title="${d.filename}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+        <span>${d.filename}</span>
+      </div>
+    </td>
+    <td>${formatBytes(d.total_bytes || d.downloaded_bytes)}</td>
+    <td>
+      <div class="progress-container">
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill ${d.status}" style="width: ${percent}%;"></div>
+        </div>
+        <div class="progress-text">
+          <span class="badge-status ${d.status}">${d.status}</span>
+          <span>${percent}%</span>
+        </div>
+      </div>
+    </td>
+    <td>${d.status === "downloading" ? speedText : "-"}</td>
+    <td>${d.status === "downloading" ? etaText : "-"}</td>
+    <td><span style="background: rgba(51,65,85,0.4); padding: 2px 6px; border-radius: 4px; font-size: 0.72rem;">${d.category}</span></td>
+    <td style="color: var(--text-muted); font-size: 0.75rem;">${d.created_at || "-"}</td>
+    <td>
+      <div class="row-actions">
+        ${
+          d.status === "downloading"
+            ? `<button class="btn-icon" title="Jeda" onclick="actionPause('${d.id}')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+              </button>`
+            : `<button class="btn-icon" title="Lanjutkan" onclick="actionResume('${d.id}')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+              </button>`
+        }
+        <button class="btn-icon" title="Visualisasi Segmen" onclick="openDetailModal('${d.id}')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+        </button>
+        <button class="btn-icon danger" title="Hapus" onclick="actionDelete('${d.id}')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+    </td>
+  `;
+}
+
+function updateTableRow(d) {
+  const tr = document.getElementById(`row-${d.id}`);
+  if (tr) {
+    const rowNum = tr.children[0].textContent;
+    tr.innerHTML = getRowHTML(d, rowNum);
+  }
+}
+
+// Actions
+async function actionPause(id) {
+  await fetch(`/api/downloads/${id}/pause`, { method: "POST" });
+  loadDownloads();
+}
+async function actionResume(id) {
+  await fetch(`/api/downloads/${id}/resume`, { method: "POST" });
+  loadDownloads();
+}
+async function actionDelete(id) {
+  if (confirm("Hapus unduhan ini dari daftar?")) {
+    await fetch(`/api/downloads/${id}/delete`, { method: "POST" });
+    loadDownloads();
+  }
+}
+
+// Detail & Segment Visualizer (IDM Style)
+async function openDetailModal(id) {
+  currentDetailId = id;
+  const item = downloads.find((d) => d.id === id);
+  if (!item) return;
+
+  document.getElementById("detailFilename").textContent = item.filename;
+  document.getElementById("detailSize").textContent = formatBytes(item.total_bytes);
+  document.getElementById("detailSpeed").textContent = formatSpeed(item.speed_bps);
+
+  openModal("modalDetail");
+  updateDetailModal(item);
+}
+
+function updateDetailModal(item) {
+  document.getElementById("detailSpeed").textContent = formatSpeed(item.speed_bps);
+  const grid = document.getElementById("segmentsGrid");
+  grid.innerHTML = "";
+
+  const segs = item.segments || [];
+  if (segs.length === 0) {
+    grid.innerHTML = `<div style="grid-column: span 4; text-align: center; color: var(--text-muted); font-size: 0.8rem; padding: 10px;">Menggunakan koneksi standar atau segmen sedang disiapkan...</div>`;
+  } else {
+    segs.forEach((s) => {
+      const segTotal = s.end_offset - s.start_offset + 1;
+      const segDone = s.current_offset - s.start_offset;
+      const pct = segTotal > 0 ? Math.min(100, Math.floor((segDone / segTotal) * 100)) : 0;
+      const isFinished = s.is_finished || pct >= 100;
+
+      const card = document.createElement("div");
+      card.className = "segment-card";
+      card.innerHTML = `
+        <div class="segment-title">
+          <span>Koneksi #${s.segment_number + 1}</span>
+          <span>${pct}%</span>
+        </div>
+        <div class="segment-bar">
+          <div class="segment-fill ${isFinished ? "done" : ""}" style="width: ${pct}%;"></div>
+        </div>
+        <div style="font-size: 0.62rem; color: var(--text-muted);">${formatBytes(segDone)} / ${formatBytes(segTotal)}</div>
+      `;
+      grid.appendChild(card);
+    });
+  }
+
+  // Draw Speed Graph
+  drawSpeedChart(item.speed_history || []);
+}
+
+function drawSpeedChart(history) {
+  const canvas = document.getElementById("speedChart");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width;
+  const h = canvas.height;
+
+  ctx.clearRect(0, 0, w, h);
+  if (history.length < 2) return;
+
+  const maxSpeed = Math.max(...history, 1024 * 1024); // at least 1MB/s scale
+
+  ctx.strokeStyle = "#3b82f6";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+
+  const step = w / (history.length - 1);
+  history.forEach((speed, i) => {
+    const x = i * step;
+    const y = h - (speed / maxSpeed) * (h - 15) - 5;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Draw gradient fill
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, "rgba(59, 130, 246, 0.35)");
+  grad.addColorStop(1, "rgba(59, 130, 246, 0.0)");
+  ctx.fillStyle = grad;
+  ctx.fill();
+}
+
+// Event Listeners
+document.addEventListener("DOMContentLoaded", () => {
+  setupWebSocket();
+  loadDownloads();
+
+  // Load version
+  fetch("/api/version")
+    .then((r) => r.json())
+    .then((v) => {
+      document.getElementById("versionText").textContent = v.version;
+      document.getElementById("currentVerText").textContent = v.version;
+    })
+    .catch(() => {});
+
+  // Sidebar Category Filter
+  document.querySelectorAll(".sidebar-menu .menu-item").forEach((item) => {
+    item.addEventListener("click", () => {
+      document.querySelectorAll(".sidebar-menu .menu-item").forEach((i) => i.classList.remove("active"));
+      item.classList.add("active");
+      currentCategory = item.dataset.category;
+      renderTable();
+    });
+  });
+
+  // Top Toolbar Buttons
+  document.getElementById("btnOpenAddModal").onclick = () => openModal("modalAdd");
+
+  document.getElementById("btnResumeSelected").onclick = () => {
+    if (selectedDownloadId) actionResume(selectedDownloadId);
+  };
+  document.getElementById("btnPauseSelected").onclick = () => {
+    if (selectedDownloadId) actionPause(selectedDownloadId);
+  };
+  document.getElementById("btnDeleteSelected").onclick = () => {
+    if (selectedDownloadId) actionDelete(selectedDownloadId);
+  };
+  document.getElementById("btnPauseAll").onclick = async () => {
+    await fetch("/api/pause-all", { method: "POST" });
+    loadDownloads();
+  };
+  document.getElementById("btnResumeAll").onclick = async () => {
+    await fetch("/api/resume-all", { method: "POST" });
+    loadDownloads();
+  };
+
+  // Add Download Form
+  document.getElementById("btnSubmitAdd").onclick = async () => {
+    const url = document.getElementById("inputUrl").value.trim();
+    if (!url) return alert("Silakan masukkan URL unduhan.");
+    const filename = document.getElementById("inputFilename").value.trim() || null;
+    const segments = parseInt(document.getElementById("inputSegments").value) || 8;
+    const autoStart = document.getElementById("checkAutoStart").checked;
+
+    await fetch("/api/downloads", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, filename, segments, auto_start: autoStart })
+    });
+
+    closeModal("modalAdd");
+    document.getElementById("inputUrl").value = "";
+    document.getElementById("inputFilename").value = "";
+    loadDownloads();
+  };
+
+  // Media Grabber Modal
+  document.getElementById("btnOpenGrabberModal").onclick = () => openModal("modalGrabber");
+
+  document.getElementById("btnProbeMedia").onclick = async () => {
+    const url = document.getElementById("grabberUrl").value.trim();
+    if (!url) return alert("Masukkan URL video/audio.");
+    const btn = document.getElementById("btnProbeMedia");
+    btn.textContent = "Memeriksa...";
+    btn.disabled = true;
+
+    try {
+      const res = await fetch("/api/media/probe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url })
+      });
+      const data = await res.json();
+      btn.textContent = "Periksa";
+      btn.disabled = false;
+
+      if (!data.success) {
+        alert("Gagal membaca media: " + (data.error || "Format tidak didukung"));
+        return;
+      }
+
+      probeResultData = data;
+      document.getElementById("grabberThumb").src = data.thumbnail || "";
+      document.getElementById("grabberVideoTitle").textContent = data.title;
+      document.getElementById("grabberDuration").textContent = "Durasi: " + Math.floor(data.duration / 60) + "m " + (data.duration % 60) + "s";
+
+      const select = document.getElementById("grabberSelectQuality");
+      select.innerHTML = "";
+      data.options.forEach((opt) => {
+        const o = document.createElement("option");
+        o.value = opt.format_id;
+        o.textContent = opt.label;
+        select.appendChild(o);
+      });
+
+      document.getElementById("grabberResult").style.display = "flex";
+      document.getElementById("btnDownloadMedia").style.display = "inline-block";
+    } catch (e) {
+      btn.textContent = "Periksa";
+      btn.disabled = false;
+      alert("Error: " + e.message);
+    }
+  };
+
+  document.getElementById("btnDownloadMedia").onclick = async () => {
+    if (!probeResultData) return;
+    const format_id = document.getElementById("grabberSelectQuality").value;
+    await fetch("/api/media/download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: probeResultData.url,
+        format_id: format_id,
+        title: probeResultData.title
+      })
+    });
+    closeModal("modalGrabber");
+    document.getElementById("grabberUrl").value = "";
+    document.getElementById("grabberResult").style.display = "none";
+    document.getElementById("btnDownloadMedia").style.display = "none";
+    loadDownloads();
+  };
+
+  // Settings Modal
+  document.getElementById("btnOpenSettingsModal").onclick = async () => {
+    const res = await fetch("/api/settings");
+    const cfg = await res.json();
+    document.getElementById("cfgDownloadDir").value = cfg.default_download_dir || "";
+    document.getElementById("cfgMaxConcurrent").value = cfg.max_concurrent_downloads || "3";
+    document.getElementById("cfgDefaultSegments").value = cfg.default_segments || "8";
+    document.getElementById("cfgActionComplete").value = cfg.action_on_complete || "none";
+    openModal("modalSettings");
+  };
+
+  document.getElementById("btnSaveSettings").onclick = async () => {
+    const newSettings = {
+      default_download_dir: document.getElementById("cfgDownloadDir").value.trim(),
+      max_concurrent_downloads: document.getElementById("cfgMaxConcurrent").value,
+      default_segments: document.getElementById("cfgDefaultSegments").value,
+      action_on_complete: document.getElementById("cfgActionComplete").value
+    };
+    await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(newSettings)
+    });
+    closeModal("modalSettings");
+    alert("Pengaturan berhasil disimpan.");
+  };
+
+  // Updater Modal
+  document.getElementById("btnOpenUpdaterModal").onclick = () => {
+    openModal("modalUpdater");
+    checkUpdateStatus();
+  };
+
+  async function checkUpdateStatus() {
+    const statusText = document.getElementById("updateStatusText");
+    statusText.textContent = "Sedang memeriksa pembaruan server...";
+    try {
+      const res = await fetch("/api/updater/check");
+      const data = await res.json();
+      if (data.has_update) {
+        statusText.innerHTML = `<span style="color: #60a5fa; font-weight: 600;">Versi baru tersedia!</span><br><pre style="font-size:0.75rem; background:#111; padding:6px; border-radius:4px; margin-top:4px;">${data.change_log}</pre>`;
+        document.getElementById("btnApplyUpdateNow").style.display = "inline-block";
+      } else {
+        statusText.innerHTML = `<span style="color: var(--success); font-weight: 600;">Aplikasi Anda menggunakan versi terbaru dan stabil.</span><br><small style="color: var(--text-muted);">Perubahan dapat diperbarui kapan saja menggunakan tombol perbarui atau skrip Update.bat.</small>`;
+        document.getElementById("btnApplyUpdateNow").style.display = "none";
+      }
+    } catch (e) {
+      statusText.textContent = "Tidak dapat memeriksa pembaruan saat ini.";
+    }
+  }
+
+  document.getElementById("btnCheckUpdateNow").onclick = checkUpdateStatus;
+
+  document.getElementById("btnApplyUpdateNow").onclick = async () => {
+    const btn = document.getElementById("btnApplyUpdateNow");
+    btn.textContent = "Menerapkan...";
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/updater/apply", { method: "POST" });
+      const data = await res.json();
+      alert(data.message);
+      if (data.success) {
+        location.reload();
+      }
+    } catch (e) {
+      alert("Gagal update: " + e.message);
+    } finally {
+      btn.textContent = "Perbarui Sekarang";
+      btn.disabled = false;
+    }
+  };
+});

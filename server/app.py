@@ -1,0 +1,257 @@
+import os
+import sys
+import json
+import asyncio
+from pathlib import Path
+from typing import List, Dict, Any, Optional
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Body
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BASE_DIR))
+
+from core.database import db
+from core.queue_manager import QueueManager
+from core.updater import Updater
+
+app = FastAPI(title="ApexGet Download Manager", version="1.0.0")
+
+# Enable wide CORS for browser extension and local client
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Active WebSocket connections
+connected_websockets: List[WebSocket] = []
+
+async def broadcast_ws(message: Dict[str, Any]):
+    if not connected_websockets:
+        return
+    dead_sockets = []
+    for ws in connected_websockets:
+        try:
+            await ws.send_json(message)
+        except Exception:
+            dead_sockets.append(ws)
+    for ws in dead_sockets:
+        if ws in connected_websockets:
+            connected_websockets.remove(ws)
+
+# Initialize QueueManager with broadcast callback
+queue_mgr = QueueManager(broadcast_cb=broadcast_ws)
+
+@app.on_event("startup")
+async def startup_event():
+    await db.init_db()
+    await queue_mgr.initialize()
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    await websocket.accept()
+    connected_websockets.append(websocket)
+    try:
+        while True:
+            # Keep alive and listen for any client ping
+            data = await websocket.receive_text()
+    except WebSocketDisconnect:
+        if websocket in connected_websockets:
+            connected_websockets.remove(websocket)
+
+# --- Pydantic Request Models ---
+class AddDownloadReq(BaseModel):
+    url: str
+    filename: Optional[str] = None
+    save_dir: Optional[str] = None
+    segments: Optional[int] = 8
+    cookies: Optional[str] = ""
+    user_agent: Optional[str] = ""
+    auto_start: Optional[bool] = True
+
+class BrowserAddReq(BaseModel):
+    url: str
+    filename: Optional[str] = None
+    cookies: Optional[str] = ""
+    userAgent: Optional[str] = ""
+    pageUrl: Optional[str] = ""
+    referrer: Optional[str] = ""
+
+class MediaProbeReq(BaseModel):
+    url: str
+
+class MediaDownloadReq(BaseModel):
+    url: str
+    format_id: str
+    title: str
+    save_dir: Optional[str] = None
+
+# --- API Endpoints ---
+
+@app.get("/api/downloads")
+async def get_all_downloads():
+    items = await db.get_all_downloads()
+    # Attach live speed & progress if active
+    for item in items:
+        d_id = item["id"]
+        if d_id in queue_mgr.active_tasks:
+            t = queue_mgr.active_tasks[d_id]
+            item["speed_bps"] = t.speed_bps
+            item["speed_history"] = t.speed_history
+            item["downloaded_bytes"] = t.downloaded_bytes
+            item["total_bytes"] = t.total_bytes
+            item["status"] = t.status
+    return items
+
+@app.post("/api/downloads")
+async def add_download(req: AddDownloadReq):
+    d_id = await queue_mgr.add_download(
+        url=req.url,
+        filename=req.filename,
+        save_dir=req.save_dir,
+        segments=req.segments or 8,
+        cookies=req.cookies or "",
+        user_agent=req.user_agent or "",
+        auto_start=req.auto_start if req.auto_start is not None else True
+    )
+    return {"success": True, "download_id": d_id}
+
+# Standard browser extension endpoint
+@app.post("/add-download")
+async def add_download_from_browser(req: BrowserAddReq):
+    d_id = await queue_mgr.add_download(
+        url=req.url,
+        filename=req.filename,
+        cookies=req.cookies or "",
+        user_agent=req.userAgent or "",
+        auto_start=True
+    )
+    return {"status": "success", "id": d_id}
+
+@app.post("/api/downloads/{download_id}/pause")
+async def pause_download(download_id: str):
+    await queue_mgr.pause_download(download_id)
+    return {"success": True}
+
+@app.post("/api/downloads/{download_id}/resume")
+async def resume_download(download_id: str):
+    await queue_mgr.resume_download(download_id)
+    return {"success": True}
+
+@app.post("/api/downloads/{download_id}/delete")
+async def delete_download(download_id: str, delete_file: bool = False):
+    await queue_mgr.delete_download(download_id, delete_file=delete_file)
+    return {"success": True}
+
+@app.post("/api/pause-all")
+async def pause_all():
+    await queue_mgr.pause_all()
+    return {"success": True}
+
+@app.post("/api/resume-all")
+async def resume_all():
+    downloads = await db.get_all_downloads()
+    for d in downloads:
+        if d["status"] in ("paused", "queued", "error"):
+            await queue_mgr.resume_download(d["id"])
+    return {"success": True}
+
+@app.get("/api/downloads/{download_id}/segments")
+async def get_download_segments(download_id: str):
+    # Check if active in memory
+    if download_id in queue_mgr.active_tasks:
+        task = queue_mgr.active_tasks[download_id]
+        return {
+            "segments": task.segments,
+            "speed_bps": task.speed_bps,
+            "speed_history": task.speed_history,
+            "downloaded_bytes": task.downloaded_bytes,
+            "total_bytes": task.total_bytes
+        }
+    segments = await db.get_segments(download_id)
+    return {"segments": segments, "speed_bps": 0, "speed_history": []}
+
+@app.get("/api/settings")
+async def get_settings():
+    return await db.get_settings()
+
+@app.post("/api/settings")
+async def save_settings(settings: Dict[str, str] = Body(...)):
+    await db.update_settings(settings)
+    return {"success": True}
+
+# Media Sniffer / Grabber Endpoints
+@app.post("/api/media/probe")
+async def probe_media(req: MediaProbeReq):
+    if not queue_mgr.media_grabber:
+        raise HTTPException(status_code=500, detail="Media grabber not ready")
+    info = await queue_mgr.media_grabber.get_media_info(req.url)
+    return info
+
+@app.post("/api/media/download")
+async def download_media(req: MediaDownloadReq):
+    settings = await db.get_settings()
+    target_dir = req.save_dir or settings.get("default_download_dir", os.path.abspath("downloads"))
+    
+    # Register in DB
+    import uuid
+    d_id = str(uuid.uuid4())[:8]
+    ext = "mp3" if "audio" in req.format_id else "mp4"
+    filename = f"{req.title}.{ext}"
+
+    record = {
+        "id": d_id,
+        "url": req.url,
+        "filename": filename,
+        "save_directory": os.path.join(target_dir, "Videos" if ext == "mp4" else "Music"),
+        "category": "Videos" if ext == "mp4" else "Music",
+        "total_bytes": 0,
+        "downloaded_bytes": 0,
+        "status": "downloading",
+        "segments_count": 1,
+        "can_resume": 0
+    }
+    await db.add_download(record)
+
+    # Launch background task
+    asyncio.create_task(
+        queue_mgr.media_grabber.download_stream(
+            download_id=d_id,
+            url=req.url,
+            format_id=req.format_id,
+            filename=req.title,
+            save_dir=record["save_directory"]
+        )
+    )
+    return {"success": True, "download_id": d_id}
+
+# Updater Endpoints
+@app.get("/api/version")
+async def get_version():
+    return Updater.get_current_version()
+
+@app.get("/api/updater/check")
+async def check_updates():
+    return await Updater.check_for_updates()
+
+@app.post("/api/updater/apply")
+async def apply_update():
+    return await Updater.apply_update()
+
+# Serve UI
+UI_DIR = BASE_DIR / "ui"
+if UI_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(UI_DIR)), name="static")
+
+@app.get("/")
+async def serve_index():
+    index_file = UI_DIR / "index.html"
+    if index_file.exists():
+        return FileResponse(str(index_file))
+    return JSONResponse({"status": "ApexGet Server Running", "port": 9614})

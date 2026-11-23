@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "ApexGet Download Manager Integration",
+  "version": "1.0.0",
+  "description": "Integrasi resmi ApexGet Download Manager untuk menangkap unduhan otomatis dan streaming video di browser.",
+  "permissions": [
+    "downloads",
+    "storage",
+    "cookies",
+    "tabs",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ApexGet Download Manager"
+  }
+}
