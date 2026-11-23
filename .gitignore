@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.apexget
+*.part
+downloads/*
+!downloads/.gitkeep
