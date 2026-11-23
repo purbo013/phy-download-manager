@@ -51,39 +51,56 @@ class MediaGrabber:
             thumbnail = data.get("thumbnail", "")
             duration = data.get("duration", 0)
 
-            # Available qualities
-            available_options = [
-                {
-                    "label": "Kualitas Terbaik (Best Video + Audio)",
-                    "format_id": "bestvideo+bestaudio/b/best",
-                    "ext": "mp4",
-                    "type": "video"
-                },
-                {
-                    "label": "1080p (MP4 HD)",
-                    "format_id": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/b/best",
-                    "ext": "mp4",
-                    "type": "video"
-                },
-                {
-                    "label": "720p (MP4 HD)",
-                    "format_id": "bestvideo[height<=720]+bestaudio/best[height<=720]/b/best",
-                    "ext": "mp4",
-                    "type": "video"
-                },
-                {
-                    "label": "480p (MP4)",
-                    "format_id": "bestvideo[height<=480]+bestaudio/best[height<=480]/b/best",
-                    "ext": "mp4",
-                    "type": "video"
-                },
-                {
-                    "label": "Audio Saja (MP3 / Audio Only)",
-                    "format_id": "bestaudio/best",
-                    "ext": "mp3",
-                    "type": "audio"
-                }
-            ]
+            # Extract actual available video resolutions from formats
+            formats = data.get("formats", [])
+            available_options = []
+
+            # Check existing heights in formats
+            available_heights = sorted(
+                list({f.get("height") for f in formats if f.get("height") and f.get("vcodec") != "none"}),
+                reverse=True
+            )
+
+            # Add Best Option first
+            available_options.append({
+                "label": "Kualitas Terbaik (Full HD / Auto)",
+                "height": "Auto",
+                "format_id": "bestvideo+bestaudio/b/best",
+                "ext": "mp4",
+                "type": "video"
+            })
+
+            # Add each specific available resolution (1080p, 720p, 480p, 360p, etc.)
+            for h in available_heights:
+                if h in [2160, 1440, 1080, 720, 480, 360, 240, 144]:
+                    quality_tag = "4K" if h >= 2160 else ("2K" if h >= 1440 else ("HD" if h >= 720 else "SD"))
+                    available_options.append({
+                        "label": f"{h}p ({quality_tag})",
+                        "height": f"{h}p",
+                        "format_id": f"bestvideo[height<={h}]+bestaudio/best[height<={h}]/b/best",
+                        "ext": "mp4",
+                        "type": "video"
+                    })
+
+            # If no heights detected, fallback to standard defaults
+            if len(available_options) == 1:
+                for h in [1080, 720, 480, 360]:
+                    available_options.append({
+                        "label": f"{h}p (MP4)",
+                        "height": f"{h}p",
+                        "format_id": f"bestvideo[height<={h}]+bestaudio/best[height<={h}]/b/best",
+                        "ext": "mp4",
+                        "type": "video"
+                    })
+
+            # Add Audio MP3
+            available_options.append({
+                "label": "Audio Saja (MP3)",
+                "height": "MP3",
+                "format_id": "bestaudio/best",
+                "ext": "mp3",
+                "type": "audio"
+            })
 
             return {
                 "success": True,

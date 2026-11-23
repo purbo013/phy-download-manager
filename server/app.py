@@ -158,6 +158,18 @@ async def delete_download(download_id: str, delete_file: bool = False):
     await queue_mgr.delete_download(download_id, delete_file=delete_file)
     return {"success": True}
 
+@app.post("/api/downloads/{download_id}/open-folder")
+async def open_download_folder(download_id: str):
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+    save_dir = rec["save_directory"]
+    if os.path.exists(save_dir):
+        import subprocess
+        subprocess.Popen(["explorer.exe", save_dir])
+        return {"success": True}
+    return {"success": False, "message": "Directory not found"}
+
 @app.post("/api/pause-all")
 async def pause_all():
     await queue_mgr.pause_all()

@@ -70,18 +70,50 @@ chrome.downloads.onCreated.addListener(async (downloadItem) => {
 
 // Listener from content.js or popup
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "PROBE_MEDIA") {
+    fetch(`${APEX_API}/api/media/probe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: message.url })
+    })
+      .then(res => res.json())
+      .then(data => sendResponse({ success: true, data }))
+      .catch(err => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
   if (message.type === "GRAB_MEDIA") {
     fetch(`${APEX_API}/api/media/download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         url: message.url,
-        format_id: message.format_id || "bestvideo+bestaudio/best",
+        format_id: message.format_id || "bestvideo+bestaudio/b/best",
         title: message.title || "Web Video"
       })
-    }).then(res => res.json())
+    })
+      .then(res => res.json())
       .then(data => sendResponse({ success: true, data }))
       .catch(err => sendResponse({ success: false, error: err.message }));
-    return true; // Keep message channel open for async response
+    return true;
+  }
+
+  if (message.type === "GET_DOWNLOAD_STATUS") {
+    fetch(`${APEX_API}/api/downloads`)
+      .then(res => res.json())
+      .then(items => {
+        const item = items.find(d => d.id === message.download_id);
+        sendResponse({ success: true, item: item || null });
+      })
+      .catch(err => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  if (message.type === "OPEN_FOLDER") {
+    fetch(`${APEX_API}/api/downloads/${message.download_id}/open-folder`, { method: "POST" })
+      .then(res => res.json())
+      .then(data => sendResponse(data))
+      .catch(err => sendResponse({ success: false, error: err.message }));
+    return true;
   }
 });

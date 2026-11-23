@@ -1,93 +1,99 @@
-/* Classic IDM Floating Video Download Panel */
+/* Classic IDM Floating Video Grabber Panel */
 .idm-video-panel {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  z-index: 2147483647;
-  display: inline-flex;
-  align-items: center;
-  background: linear-gradient(to bottom, #eff6fc 0%, #cbe0f6 45%, #a8c8ec 50%, #c3daf5 100%);
-  border: 1px solid #7398c8;
-  border-radius: 2px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  padding: 1px;
-  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
-  user-select: none;
-  cursor: pointer;
-  height: 23px;
+  position: absolute !important;
+  top: 14px !important;
+  right: 16px !important;
+  z-index: 2147483647 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  background: linear-gradient(to bottom, #eff6fc 0%, #cbe0f6 45%, #a8c8ec 50%, #c3daf5 100%) !important;
+  border: 1px solid #7398c8 !important;
+  border-radius: 2px !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+  padding: 1px !important;
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif !important;
+  user-select: none !important;
+  cursor: pointer !important;
+  height: 24px !important;
+  box-sizing: border-box !important;
+  pointer-events: auto !important;
+  opacity: 0.95;
   transition: opacity 0.2s, filter 0.15s;
-  box-sizing: border-box;
 }
 
 .idm-video-panel:hover {
-  filter: brightness(1.05);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 1);
+  opacity: 1 !important;
+  filter: brightness(1.05) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 1) !important;
 }
 
-/* Main button area */
 .idm-panel-main {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 6px 1px 4px;
-  height: 100%;
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  padding: 1px 6px 1px 4px !important;
+  height: 100% !important;
+  cursor: pointer !important;
+  pointer-events: auto !important;
 }
 
 .idm-panel-icon {
-  width: 14px;
-  height: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  width: 14px !important;
+  height: 14px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+  pointer-events: none !important;
 }
 
 .idm-panel-icon svg {
-  width: 13px;
-  height: 13px;
-  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.25));
+  width: 13px !important;
+  height: 13px !important;
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.25)) !important;
 }
 
 .idm-panel-text {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #173b75;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
-  letter-spacing: -0.15px;
-  white-space: nowrap;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: #173b75 !important;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+  letter-spacing: -0.15px !important;
+  white-space: nowrap !important;
+  pointer-events: none !important;
 }
 
-/* Divider */
 .idm-panel-divider {
-  width: 1px;
-  height: 14px;
-  background: #9ab9dc;
-  margin: 0 2px;
+  width: 1px !important;
+  height: 14px !important;
+  background: #9ab9dc !important;
+  margin: 0 2px !important;
+  pointer-events: none !important;
 }
 
-/* Buttons (? and X) */
 .idm-panel-btn {
-  width: 16px;
-  height: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 2px;
-  border: 1px solid transparent;
-  color: #2b4c7e;
-  font-size: 10.5px;
-  font-weight: bold;
-  line-height: 1;
-  background: transparent;
-  cursor: pointer;
-  padding: 0;
-  margin: 0 1px;
-  transition: background 0.15s, border 0.15s;
+  width: 16px !important;
+  height: 16px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 2px !important;
+  border: 1px solid transparent !important;
+  color: #2b4c7e !important;
+  font-size: 11px !important;
+  font-weight: bold !important;
+  line-height: 1 !important;
+  background: transparent !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+  margin: 0 1px !important;
+  pointer-events: auto !important;
+  transition: background 0.15s, border 0.15s !important;
 }
 
 .idm-panel-btn:hover {
-  background: linear-gradient(to bottom, #ffffff, #d8e8f8);
-  border-color: #8daed6;
+  background: linear-gradient(to bottom, #ffffff, #d8e8f8) !important;
+  border-color: #8daed6 !important;
 }
 
 .idm-panel-btn.close:hover {
@@ -98,87 +104,248 @@
 
 /* Quality Dropdown Menu */
 .idm-quality-menu {
-  position: absolute;
-  top: 25px;
-  right: 0;
-  background: #ffffff;
-  border: 1px solid #7398c8;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-  border-radius: 2px;
-  min-width: 210px;
+  position: absolute !important;
+  top: 26px !important;
+  right: 0 !important;
+  background: #ffffff !important;
+  border: 1px solid #7398c8 !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+  border-radius: 2px !important;
+  min-width: 220px !important;
   display: none;
-  flex-direction: column;
-  z-index: 2147483647;
-  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
-  overflow: hidden;
+  flex-direction: column !important;
+  z-index: 2147483647 !important;
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif !important;
+  overflow: hidden !important;
+  pointer-events: auto !important;
 }
 
 .idm-quality-menu.show {
-  display: flex;
+  display: flex !important;
 }
 
 .idm-quality-header {
-  background: #f0f4f9;
-  padding: 6px 10px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #3b5998;
-  border-bottom: 1px solid #d8e2ed;
+  background: #f0f4f9 !important;
+  padding: 6px 10px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  color: #2b4c7e !important;
+  border-bottom: 1px solid #d8e2ed !important;
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
 }
 
 .idm-quality-item {
-  padding: 6px 10px;
-  font-size: 11.5px;
-  color: #1a1a1a;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid #f2f2f2;
-  transition: background 0.1s, color 0.1s;
-}
-
-.idm-quality-item:last-child {
-  border-bottom: none;
+  padding: 7px 12px !important;
+  font-size: 11.5px !important;
+  color: #1a1a1a !important;
+  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  border-bottom: 1px solid #f2f2f2 !important;
+  transition: background 0.1s, color 0.1s !important;
+  pointer-events: auto !important;
 }
 
 .idm-quality-item:hover {
-  background: #2574d6;
-  color: #ffffff;
+  background: #2574d6 !important;
+  color: #ffffff !important;
 }
 
 .idm-quality-badge {
-  font-size: 9.5px;
-  padding: 1px 4px;
-  border-radius: 2px;
-  background: #e2e8f0;
-  color: #475569;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  padding: 1px 5px !important;
+  border-radius: 3px !important;
+  background: #e2e8f0 !important;
+  color: #334155 !important;
 }
 
 .idm-quality-item:hover .idm-quality-badge {
-  background: rgba(255, 255, 255, 0.25);
-  color: #ffffff;
+  background: rgba(255, 255, 255, 0.3) !important;
+  color: #ffffff !important;
 }
 
-/* Notification Toast */
-.idm-panel-toast {
-  position: absolute;
-  top: 27px;
-  right: 0;
-  background: #0f172a;
-  color: #38bdf8;
-  padding: 5px 9px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-  box-shadow: 0 4px 10px rgba(0,0,0,0.4);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-  z-index: 2147483647;
+/* Loading spinner in menu */
+.idm-quality-loading {
+  padding: 12px !important;
+  font-size: 11px !important;
+  color: #64748b !important;
+  text-align: center !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
 }
 
-.idm-panel-toast.show {
-  opacity: 1;
+/* ========================================= */
+/* --- IDM Download Progress Dialog Popup --- */
+/* ========================================= */
+.idm-popup-overlay {
+  position: fixed !important;
+  bottom: 24px !important;
+  right: 24px !important;
+  width: 380px !important;
+  background: #f4f6f9 !important;
+  border: 1px solid #5d87b9 !important;
+  border-radius: 4px !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5) !important;
+  z-index: 2147483647 !important;
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  user-select: none !important;
+  pointer-events: auto !important;
+  animation: idmPopIn 0.25s ease-out !important;
+}
+
+@keyframes idmPopIn {
+  from { transform: translateY(20px) scale(0.95); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.idm-popup-header {
+  background: linear-gradient(to bottom, #dbe9f9 0%, #b5d3f5 100%) !important;
+  border-bottom: 1px solid #7398c8 !important;
+  padding: 6px 10px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+
+.idm-popup-title {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: #173b75 !important;
+}
+
+.idm-popup-close {
+  background: transparent !important;
+  border: none !important;
+  color: #555 !important;
+  font-size: 14px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  padding: 0 4px !important;
+  font-weight: bold !important;
+}
+
+.idm-popup-close:hover {
+  color: #e81123 !important;
+}
+
+.idm-popup-body {
+  padding: 12px 14px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+}
+
+.idm-popup-fileinfo {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+
+.idm-popup-filename {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: #1e293b !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.idm-popup-statusline {
+  font-size: 11px !important;
+  color: #64748b !important;
+  display: flex !important;
+  justify-content: space-between !important;
+}
+
+/* Progress bar container */
+.idm-popup-progressbar-bg {
+  width: 100% !important;
+  height: 16px !important;
+  background: #e2e8f0 !important;
+  border: 1px solid #94a3b8 !important;
+  border-radius: 2px !important;
+  overflow: hidden !important;
+  position: relative !important;
+}
+
+.idm-popup-progressbar-fill {
+  height: 100% !important;
+  background: linear-gradient(to bottom, #60a5fa 0%, #2563eb 100%) !important;
+  width: 0% !important;
+  transition: width 0.3s ease !important;
+}
+
+.idm-popup-progressbar-fill.completed {
+  background: linear-gradient(to bottom, #4ade80 0%, #16a34a 100%) !important;
+}
+
+/* Metrics Table */
+.idm-popup-metrics {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 6px 12px !important;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  padding: 8px 10px !important;
+  border-radius: 3px !important;
+  font-size: 10.5px !important;
+}
+
+.idm-metric-item {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.idm-metric-label {
+  color: #64748b !important;
+  font-size: 9.5px !important;
+  font-weight: 600 !important;
+}
+
+.idm-metric-val {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+.idm-popup-footer {
+  padding: 8px 14px 10px 14px !important;
+  border-top: 1px solid #e2e8f0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+}
+
+.idm-btn {
+  padding: 5px 12px !important;
+  border-radius: 3px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  border: 1px solid #7398c8 !important;
+  background: linear-gradient(to bottom, #eff6fc 0%, #cbe0f6 100%) !important;
+  color: #173b75 !important;
+}
+
+.idm-btn:hover {
+  filter: brightness(1.05) !important;
+}
+
+.idm-btn.primary {
+  background: #2563eb !important;
+  border-color: #1d4ed8 !important;
+  color: #ffffff !important;
 }

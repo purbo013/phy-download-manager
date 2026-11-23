@@ -1,5 +1,153 @@
-// Classic IDM Floating Video Grabber Implementation
-function createIDMPanel(video) {
+// ApexGet Classic IDM Floating Grabber & Real-Time Progress Popup
+let cachedProbeResults = {};
+let activePopupDownloadId = null;
+let popupInterval = null;
+
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return "0 B";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+}
+
+// ============================================
+// --- In-Page IDM Download Progress Popup ---
+// ============================================
+function showDownloadProgressPopup(downloadId, title, qualityLabel) {
+  // Remove existing popup if any
+  const existing = document.getElementById("apexget-download-popup");
+  if (existing) existing.remove();
+  if (popupInterval) clearInterval(popupInterval);
+
+  activePopupDownloadId = downloadId;
+
+  const popup = document.createElement("div");
+  popup.id = "apexget-download-popup";
+  popup.className = "idm-popup-overlay";
+  popup.innerHTML = `
+    <div class="idm-popup-header">
+      <div class="idm-popup-title">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+          <polygon points="3,2 14,8 3,14" fill="#16a34a" />
+        </svg>
+        <span>ApexGet - Download Progress</span>
+      </div>
+      <button class="idm-popup-close" title="Tutup Dialog">&times;</button>
+    </div>
+    <div class="idm-popup-body">
+      <div class="idm-popup-fileinfo">
+        <div class="idm-popup-filename" title="${title}">${title}</div>
+        <div class="idm-popup-statusline">
+          <span id="idmPopupStatus">Menghubungkan...</span>
+          <span id="idmPopupPercent" style="font-weight: 700; color: #2563eb;">0%</span>
+        </div>
+      </div>
+      <div class="idm-popup-progressbar-bg">
+        <div id="idmPopupProgressFill" class="idm-popup-progressbar-fill"></div>
+      </div>
+      <div class="idm-popup-metrics">
+        <div class="idm-metric-item">
+          <span class="idm-metric-label">Ukuran / Terunduh:</span>
+          <span class="idm-metric-val" id="idmPopupSize">-</span>
+        </div>
+        <div class="idm-metric-item">
+          <span class="idm-metric-label">Kecepatan Transfer:</span>
+          <span class="idm-metric-val" id="idmPopupSpeed" style="color: #0284c7;">-</span>
+        </div>
+        <div class="idm-metric-item">
+          <span class="idm-metric-label">Sisa Waktu (ETA):</span>
+          <span class="idm-metric-val" id="idmPopupETA">-</span>
+        </div>
+        <div class="idm-metric-item">
+          <span class="idm-metric-label">Kualitas:</span>
+          <span class="idm-metric-val">${qualityLabel}</span>
+        </div>
+      </div>
+    </div>
+    <div class="idm-popup-footer">
+      <button class="idm-btn" id="idmBtnOpenFolder" style="display: none;">Buka Folder</button>
+      <button class="idm-btn primary" id="idmBtnClosePopup">Tutup</button>
+    </div>
+  `;
+
+  document.body.appendChild(popup);
+
+  const btnClose = popup.querySelector(".idm-popup-close");
+  const btnCloseFooter = popup.querySelector("#idmBtnClosePopup");
+  const btnOpenFolder = popup.querySelector("#idmBtnOpenFolder");
+
+  function closePopup() {
+    if (popupInterval) clearInterval(popupInterval);
+    popup.remove();
+  }
+
+  btnClose.onclick = (e) => { e.stopPropagation(); closePopup(); };
+  btnCloseFooter.onclick = (e) => { e.stopPropagation(); closePopup(); };
+  btnOpenFolder.onclick = (e) => {
+    e.stopPropagation();
+    chrome.runtime.sendMessage({ type: "OPEN_FOLDER", download_id: downloadId });
+  };
+
+  // Poll progress every 800ms
+  popupInterval = setInterval(() => {
+    chrome.runtime.sendMessage({
+      type: "GET_DOWNLOAD_STATUS",
+      download_id: downloadId
+    }, (resp) => {
+      if (!resp || !resp.success || !resp.item) return;
+      const item = resp.item;
+
+      let pct = item.progress_percent !== undefined ? Math.floor(item.progress_percent) : 0;
+      if (item.total_bytes > 0 && item.downloaded_bytes > 0) {
+        pct = Math.max(pct, Math.floor((item.downloaded_bytes / item.total_bytes) * 100));
+      }
+
+      const statusEl = document.getElementById("idmPopupStatus");
+      const pctEl = document.getElementById("idmPopupPercent");
+      const fillEl = document.getElementById("idmPopupProgressFill");
+      const sizeEl = document.getElementById("idmPopupSize");
+      const speedEl = document.getElementById("idmPopupSpeed");
+      const etaEl = document.getElementById("idmPopupETA");
+
+      if (fillEl) fillEl.style.width = pct + "%";
+      if (pctEl) pctEl.textContent = pct + "%";
+
+      if (item.speed_str) {
+        if (speedEl) speedEl.textContent = item.speed_str;
+      }
+
+      if (item.downloaded_bytes > 0) {
+        const totalStr = item.total_bytes > 0 ? formatBytes(item.total_bytes) : "Unknown";
+        if (sizeEl) sizeEl.textContent = `${formatBytes(item.downloaded_bytes)} / ${totalStr}`;
+      }
+
+      if (item.status === "completed" || pct >= 100) {
+        if (statusEl) {
+          statusEl.textContent = "Download Selesai (100%)";
+          statusEl.style.color = "#16a34a";
+          statusEl.style.fontWeight = "700";
+        }
+        if (fillEl) fillEl.classList.add("completed");
+        if (btnOpenFolder) btnOpenFolder.style.display = "inline-block";
+        clearInterval(popupInterval);
+      } else if (item.status === "downloading") {
+        if (statusEl) statusEl.textContent = "Sedang Mengunduh...";
+      } else if (item.status === "error") {
+        if (statusEl) {
+          statusEl.textContent = "Gagal: " + (item.error_message || "Terjadi kesalahan");
+          statusEl.style.color = "#dc2626";
+        }
+        clearInterval(popupInterval);
+      }
+    });
+  }, 800);
+}
+
+// ============================================
+// --- Floating IDM Grabber Panel Component ---
+// ============================================
+function createIDMPanel(targetContainer) {
   const panel = document.createElement("div");
   panel.className = "idm-video-panel";
   panel.title = "Unduh video ini dengan ApexGet Download Manager";
@@ -23,84 +171,113 @@ function createIDMPanel(video) {
     <button class="idm-panel-btn help" title="Bantuan / Informasi">?</button>
     <button class="idm-panel-btn close" title="Tutup panel ini">&times;</button>
     <div class="idm-quality-menu">
-      <div class="idm-quality-header">Pilih Kualitas Video:</div>
-      <div class="idm-quality-item" data-fmt="bestvideo+bestaudio/best">
-        <span>Kualitas Terbaik (Full HD)</span>
-        <span class="idm-quality-badge">Auto</span>
+      <div class="idm-quality-header">
+        <span>Resolusi Video:</span>
+        <span style="font-size: 9.5px; color: #64748b; font-weight: normal;">(ApexGet)</span>
       </div>
-      <div class="idm-quality-item" data-fmt="bestvideo[height<=1080]+bestaudio/best[height<=1080]">
-        <span>1080p (MP4 HD)</span>
-        <span class="idm-quality-badge">1080p</span>
-      </div>
-      <div class="idm-quality-item" data-fmt="bestvideo[height<=720]+bestaudio/best[height<=720]">
-        <span>720p (MP4 HD)</span>
-        <span class="idm-quality-badge">720p</span>
-      </div>
-      <div class="idm-quality-item" data-fmt="bestvideo[height<=480]+bestaudio/best[height<=480]">
-        <span>480p (MP4)</span>
-        <span class="idm-quality-badge">480p</span>
-      </div>
-      <div class="idm-quality-item" data-fmt="bestaudio/best">
-        <span>Audio Saja (MP3)</span>
-        <span class="idm-quality-badge">Audio</span>
+      <div class="idm-quality-list">
+        <div class="idm-quality-loading">
+          <span>Memeriksa resolusi...</span>
+        </div>
       </div>
     </div>
-    <div class="idm-panel-toast">Terkirim ke ApexGet!</div>
   `;
 
   const mainBtn = panel.querySelector(".idm-panel-main");
   const menu = panel.querySelector(".idm-quality-menu");
+  const qualityList = panel.querySelector(".idm-quality-list");
   const btnClose = panel.querySelector(".idm-panel-btn.close");
   const btnHelp = panel.querySelector(".idm-panel-btn.help");
-  const toast = panel.querySelector(".idm-panel-toast");
 
-  function showToast(text, color = "#38bdf8") {
-    toast.textContent = text;
-    toast.style.color = color;
-    toast.classList.add("show");
-    setTimeout(() => {
-      toast.classList.remove("show");
-    }, 2800);
+  // Prevent YouTube from intercepting clicks
+  ['click', 'mousedown', 'mouseup', 'dblclick'].forEach(evt => {
+    panel.addEventListener(evt, (e) => {
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    }, true);
+  });
+
+  function populateOptions(options, title) {
+    qualityList.innerHTML = "";
+    options.forEach(opt => {
+      const item = document.createElement("div");
+      item.className = "idm-quality-item";
+      item.dataset.fmt = opt.format_id;
+      item.dataset.label = opt.label;
+      item.innerHTML = `
+        <span>${opt.label}</span>
+        <span class="idm-quality-badge">${opt.height || (opt.type === "audio" ? "MP3" : "MP4")}</span>
+      `;
+
+      item.onclick = (e) => {
+        e.stopPropagation();
+        menu.classList.remove("show");
+
+        // Start download & popup progress
+        chrome.runtime.sendMessage({
+          type: "GRAB_MEDIA",
+          url: window.location.href,
+          title: title || document.title || "Video",
+          format_id: opt.format_id
+        }, (resp) => {
+          if (resp && resp.success && resp.data && resp.data.download_id) {
+            showDownloadProgressPopup(resp.data.download_id, title || document.title, opt.label);
+          } else {
+            alert("Gagal memulai unduhan. Pastikan ApexGet Desktop aktif di latar belakang.");
+          }
+        });
+      };
+
+      qualityList.appendChild(item);
+    });
   }
 
-  function triggerDownload(formatId = "bestvideo+bestaudio/best") {
+  function fetchQualities() {
     const currentUrl = window.location.href;
-    const title = document.title || "Video";
+    if (cachedProbeResults[currentUrl]) {
+      populateOptions(cachedProbeResults[currentUrl].options, cachedProbeResults[currentUrl].title);
+      return;
+    }
+
+    qualityList.innerHTML = `<div class="idm-quality-loading"><span>Memeriksa resolusi yang tersedia...</span></div>`;
 
     chrome.runtime.sendMessage({
-      type: "GRAB_MEDIA",
-      url: currentUrl,
-      title: title,
-      format_id: formatId
+      type: "PROBE_MEDIA",
+      url: currentUrl
     }, (resp) => {
-      if (resp && resp.success) {
-        showToast("Terkirim ke ApexGet!", "#4ade80");
+      if (resp && resp.success && resp.data && resp.data.options) {
+        cachedProbeResults[currentUrl] = resp.data;
+        populateOptions(resp.data.options, resp.data.title);
       } else {
-        showToast("Buka ApexGet Desktop terlebih dahulu", "#f87171");
+        // Fallback default options
+        const defaultOptions = [
+          { label: "Kualitas Terbaik (Full HD / Auto)", height: "Auto", format_id: "bestvideo+bestaudio/b/best" },
+          { label: "1080p (MP4 Full HD)", height: "1080p", format_id: "bestvideo[height<=1080]+bestaudio/best[height<=1080]/b/best" },
+          { label: "720p (MP4 HD)", height: "720p", format_id: "bestvideo[height<=720]+bestaudio/best[height<=720]/b/best" },
+          { label: "480p (MP4 SD)", height: "480p", format_id: "bestvideo[height<=480]+bestaudio/best[height<=480]/b/best" },
+          { label: "360p (MP4 SD)", height: "360p", format_id: "bestvideo[height<=360]+bestaudio/best[height<=360]/b/best" },
+          { label: "Audio Saja (MP3)", height: "MP3", format_id: "bestaudio/best" }
+        ];
+        populateOptions(defaultOptions, document.title);
       }
     });
   }
 
-  // Toggle quality menu when clicking main area
+  // Toggle quality menu
   mainBtn.onclick = (e) => {
     e.stopPropagation();
-    e.preventDefault();
-    menu.classList.toggle("show");
+    const isShowing = menu.classList.contains("show");
+    if (!isShowing) {
+      menu.classList.add("show");
+      fetchQualities();
+    } else {
+      menu.classList.remove("show");
+    }
   };
 
   // Close menu when clicking outside
   document.addEventListener("click", () => {
     menu.classList.remove("show");
-  });
-
-  // Handle format item click
-  panel.querySelectorAll(".idm-quality-item").forEach((item) => {
-    item.onclick = (e) => {
-      e.stopPropagation();
-      menu.classList.remove("show");
-      const fmt = item.dataset.fmt;
-      triggerDownload(fmt);
-    };
   });
 
   // Close button hides panel
@@ -112,36 +289,46 @@ function createIDMPanel(video) {
   // Help button
   btnHelp.onclick = (e) => {
     e.stopPropagation();
-    alert("ApexGet Video Grabber:\nKlik 'Download this video' untuk memilih kualitas video dan mengunduh langsung melalui ApexGet Download Manager.");
+    alert("ApexGet Video Grabber:\nKlik tombol ini untuk melihat resolusi yang tersedia (1080p, 720p, 480p, 360p, MP3) dan unduh langsung dengan dialog progres real-time.");
   };
 
   return panel;
 }
 
-function injectVideoGrabbers() {
+// Injects the grabber on the top stacking level of the player
+function attachGrabber() {
+  // Check for YouTube movie player
+  const ytPlayer = document.getElementById("movie_player") || document.querySelector(".html5-video-player");
+  if (ytPlayer) {
+    if (!ytPlayer.querySelector(".idm-video-panel")) {
+      const panel = createIDMPanel(ytPlayer);
+      ytPlayer.appendChild(panel);
+    }
+    return;
+  }
+
+  // Generic HTML5 video players
   const videos = document.querySelectorAll("video");
   videos.forEach((video) => {
     if (video.dataset.apexGrabberInjected) return;
     video.dataset.apexGrabberInjected = "true";
 
-    const panel = createIDMPanel(video);
-
-    // Find suitable positioning container
-    let container = video.parentElement;
-    if (container) {
-      const pos = window.getComputedStyle(container).position;
+    let host = video.closest(".player-container, .video-player, .vjs-player") || video.parentElement;
+    if (host) {
+      const pos = window.getComputedStyle(host).position;
       if (pos === "static") {
-        container.style.position = "relative";
+        host.style.position = "relative";
       }
-      container.appendChild(panel);
+      const panel = createIDMPanel(host);
+      host.appendChild(panel);
     }
   });
 }
 
-// Observe DOM mutations for video elements loaded dynamically (YouTube, reels, etc.)
+// Observe DOM for dynamic page navigation (YouTube SPA, reels, etc.)
 const observer = new MutationObserver(() => {
-  injectVideoGrabbers();
+  attachGrabber();
 });
 
 observer.observe(document.body, { childList: true, subtree: true });
-injectVideoGrabbers();
+attachGrabber();
