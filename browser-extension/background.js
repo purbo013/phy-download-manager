@@ -76,7 +76,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         url: message.url,
-        format_id: "bestvideo+bestaudio/best",
+        format_id: message.format_id || "bestvideo+bestaudio/best",
         title: message.title || "Web Video"
       })
     }).then(res => res.json())
