@@ -111,6 +111,24 @@ class QueueManager:
         if not d_record:
             return
 
+        is_stream = d_record.get("is_media") or any(domain in d_record["url"] for domain in ["youtube.com", "youtu.be", "tiktok.com", "instagram.com", "twitter.com", "x.com"])
+
+        if is_stream:
+            if self.media_grabber:
+                fmt = d_record.get("format_id") or "bestvideo+bestaudio/best"
+                base_name = os.path.splitext(d_record["filename"])[0]
+                await db.update_download(download_id, {"status": "downloading"})
+                asyncio.create_task(
+                    self.media_grabber.download_stream(
+                        download_id=download_id,
+                        url=d_record["url"],
+                        format_id=fmt,
+                        filename=base_name,
+                        save_dir=d_record["save_directory"]
+                    )
+                )
+            return
+
         if download_id in self.active_tasks and self.active_tasks[download_id].status == "downloading":
             return
 
@@ -127,7 +145,9 @@ class QueueManager:
         self.running_task_handles[download_id] = h
 
     async def pause_download(self, download_id: str):
-        if download_id in self.active_tasks:
+        if self.media_grabber and download_id in self.media_grabber.active_processes:
+            await self.media_grabber.pause(download_id)
+        elif download_id in self.active_tasks:
             await self.active_tasks[download_id].pause()
             if download_id in self.running_task_handles:
                 self.running_task_handles[download_id].cancel()

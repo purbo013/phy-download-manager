@@ -107,6 +107,15 @@ async def get_all_downloads():
             item["downloaded_bytes"] = t.downloaded_bytes
             item["total_bytes"] = t.total_bytes
             item["status"] = t.status
+        elif queue_mgr.media_grabber and d_id in queue_mgr.media_grabber.active_streams:
+            s = queue_mgr.media_grabber.active_streams[d_id]
+            item["progress_percent"] = s.get("progress_percent", 0)
+            item["speed_str"] = s.get("speed_str", "0 KB/s")
+            item["status"] = s.get("status", "downloading")
+            if s.get("downloaded_bytes", 0) > 0:
+                item["downloaded_bytes"] = s.get("downloaded_bytes", 0)
+            if s.get("total_bytes", 0) > 0:
+                item["total_bytes"] = s.get("total_bytes", 0)
     return items
 
 @app.post("/api/downloads")
@@ -199,11 +208,12 @@ async def download_media(req: MediaDownloadReq):
     settings = await db.get_settings()
     target_dir = req.save_dir or settings.get("default_download_dir", os.path.abspath("downloads"))
     
-    # Register in DB
+    from core.grabber import sanitize_filename
     import uuid
     d_id = str(uuid.uuid4())[:8]
     ext = "mp3" if "audio" in req.format_id else "mp4"
-    filename = f"{req.title}.{ext}"
+    clean_title = sanitize_filename(req.title)
+    filename = f"{clean_title}.{ext}"
 
     record = {
         "id": d_id,
@@ -215,7 +225,9 @@ async def download_media(req: MediaDownloadReq):
         "downloaded_bytes": 0,
         "status": "downloading",
         "segments_count": 1,
-        "can_resume": 0
+        "can_resume": 0,
+        "is_media": 1,
+        "format_id": req.format_id
     }
     await db.add_download(record)
 
@@ -225,7 +237,7 @@ async def download_media(req: MediaDownloadReq):
             download_id=d_id,
             url=req.url,
             format_id=req.format_id,
-            filename=req.title,
+            filename=clean_title,
             save_dir=record["save_directory"]
         )
     )

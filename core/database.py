@@ -62,11 +62,23 @@ class Database:
                 user_agent TEXT,
                 speed_limit_kbps INTEGER DEFAULT 0,
                 segments_count INTEGER DEFAULT 8,
+                is_media INTEGER DEFAULT 0,
+                format_id TEXT,
                 error_message TEXT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 completed_at DATETIME
             );
             """)
+
+            # Ensure columns exist on upgrade
+            try:
+                await db.execute("ALTER TABLE downloads ADD COLUMN is_media INTEGER DEFAULT 0;")
+            except Exception:
+                pass
+            try:
+                await db.execute("ALTER TABLE downloads ADD COLUMN format_id TEXT;")
+            except Exception:
+                pass
 
             await db.execute("""
             CREATE TABLE IF NOT EXISTS segments (
@@ -123,8 +135,8 @@ class Database:
                     id, url, page_url, filename, save_directory, category,
                     total_bytes, downloaded_bytes, status, can_resume, etag,
                     last_modified, cookies, user_agent, speed_limit_kbps,
-                    segments_count, error_message, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    segments_count, is_media, format_id, error_message, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 d["id"], d["url"], d.get("page_url", ""), d["filename"],
                 d["save_directory"], d.get("category", detect_category(d["filename"])),
@@ -133,6 +145,7 @@ class Database:
                 d.get("etag", ""), d.get("last_modified", ""),
                 d.get("cookies", ""), d.get("user_agent", ""),
                 d.get("speed_limit_kbps", 0), d.get("segments_count", 8),
+                d.get("is_media", 0), d.get("format_id", ""),
                 d.get("error_message", None),
                 datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             ))
