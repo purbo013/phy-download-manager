@@ -119,7 +119,7 @@ class Database:
     async def add_download(self, d: Dict[str, Any]) -> str:
         async with aiosqlite.connect(self.db_path) as db:
             await db.execute("""
-                INSERT INTO downloads (
+                INSERT OR REPLACE INTO downloads (
                     id, url, page_url, filename, save_directory, category,
                     total_bytes, downloaded_bytes, status, can_resume, etag,
                     last_modified, cookies, user_agent, speed_limit_kbps,

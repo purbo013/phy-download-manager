@@ -139,6 +139,7 @@ class DownloadTask:
         headers = {
             "User-Agent": self.user_agent or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ApexGet/1.0",
             "Accept": "*/*",
+            "Accept-Encoding": "identity",
             "Connection": "keep-alive"
         }
         if self.cookies:
