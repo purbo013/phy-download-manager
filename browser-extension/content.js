@@ -1,4 +1,6 @@
-// ApexGet Classic IDM Floating Grabber & Real-Time Progress Popup
+// ApexGet Classic IDM Floating Grabber & Real-Time Progress Popup v1.0.1
+console.log("[ApexGet] IDM Floating Grabber v1.0.1 loaded.");
+
 let cachedProbeResults = {};
 let activePopupDownloadId = null;
 let popupInterval = null;
@@ -15,7 +17,6 @@ function formatBytes(bytes) {
 // --- In-Page IDM Download Progress Popup ---
 // ============================================
 function showDownloadProgressPopup(downloadId, title, qualityLabel) {
-  // Remove existing popup if any
   const existing = document.getElementById("apexget-download-popup");
   if (existing) existing.remove();
   if (popupInterval) clearInterval(popupInterval);
@@ -86,61 +87,67 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
   btnCloseFooter.onclick = (e) => { e.stopPropagation(); closePopup(); };
   btnOpenFolder.onclick = (e) => {
     e.stopPropagation();
-    chrome.runtime.sendMessage({ type: "OPEN_FOLDER", download_id: downloadId });
+    try {
+      chrome.runtime.sendMessage({ type: "OPEN_FOLDER", download_id: downloadId });
+    } catch (err) {}
   };
 
   // Poll progress every 800ms
   popupInterval = setInterval(() => {
-    chrome.runtime.sendMessage({
-      type: "GET_DOWNLOAD_STATUS",
-      download_id: downloadId
-    }, (resp) => {
-      if (!resp || !resp.success || !resp.item) return;
-      const item = resp.item;
+    try {
+      chrome.runtime.sendMessage({
+        type: "GET_DOWNLOAD_STATUS",
+        download_id: downloadId
+      }, (resp) => {
+        if (!resp || !resp.success || !resp.item) return;
+        const item = resp.item;
 
-      let pct = item.progress_percent !== undefined ? Math.floor(item.progress_percent) : 0;
-      if (item.total_bytes > 0 && item.downloaded_bytes > 0) {
-        pct = Math.max(pct, Math.floor((item.downloaded_bytes / item.total_bytes) * 100));
-      }
-
-      const statusEl = document.getElementById("idmPopupStatus");
-      const pctEl = document.getElementById("idmPopupPercent");
-      const fillEl = document.getElementById("idmPopupProgressFill");
-      const sizeEl = document.getElementById("idmPopupSize");
-      const speedEl = document.getElementById("idmPopupSpeed");
-      const etaEl = document.getElementById("idmPopupETA");
-
-      if (fillEl) fillEl.style.width = pct + "%";
-      if (pctEl) pctEl.textContent = pct + "%";
-
-      if (item.speed_str) {
-        if (speedEl) speedEl.textContent = item.speed_str;
-      }
-
-      if (item.downloaded_bytes > 0) {
-        const totalStr = item.total_bytes > 0 ? formatBytes(item.total_bytes) : "Unknown";
-        if (sizeEl) sizeEl.textContent = `${formatBytes(item.downloaded_bytes)} / ${totalStr}`;
-      }
-
-      if (item.status === "completed" || pct >= 100) {
-        if (statusEl) {
-          statusEl.textContent = "Download Selesai (100%)";
-          statusEl.style.color = "#16a34a";
-          statusEl.style.fontWeight = "700";
+        let pct = item.progress_percent !== undefined ? Math.floor(item.progress_percent) : 0;
+        if (item.total_bytes > 0 && item.downloaded_bytes > 0) {
+          pct = Math.max(pct, Math.floor((item.downloaded_bytes / item.total_bytes) * 100));
         }
-        if (fillEl) fillEl.classList.add("completed");
-        if (btnOpenFolder) btnOpenFolder.style.display = "inline-block";
-        clearInterval(popupInterval);
-      } else if (item.status === "downloading") {
-        if (statusEl) statusEl.textContent = "Sedang Mengunduh...";
-      } else if (item.status === "error") {
-        if (statusEl) {
-          statusEl.textContent = "Gagal: " + (item.error_message || "Terjadi kesalahan");
-          statusEl.style.color = "#dc2626";
+
+        const statusEl = document.getElementById("idmPopupStatus");
+        const pctEl = document.getElementById("idmPopupPercent");
+        const fillEl = document.getElementById("idmPopupProgressFill");
+        const sizeEl = document.getElementById("idmPopupSize");
+        const speedEl = document.getElementById("idmPopupSpeed");
+        const etaEl = document.getElementById("idmPopupETA");
+
+        if (fillEl) fillEl.style.width = pct + "%";
+        if (pctEl) pctEl.textContent = pct + "%";
+
+        if (item.speed_str && speedEl) {
+          speedEl.textContent = item.speed_str;
         }
-        clearInterval(popupInterval);
-      }
-    });
+
+        if (item.downloaded_bytes > 0 && sizeEl) {
+          const totalStr = item.total_bytes > 0 ? formatBytes(item.total_bytes) : "Unknown";
+          sizeEl.textContent = `${formatBytes(item.downloaded_bytes)} / ${totalStr}`;
+        }
+
+        if (item.status === "completed" || pct >= 100) {
+          if (statusEl) {
+            statusEl.textContent = "Download Selesai (100%)";
+            statusEl.style.color = "#16a34a";
+            statusEl.style.fontWeight = "700";
+          }
+          if (fillEl) fillEl.classList.add("completed");
+          if (btnOpenFolder) btnOpenFolder.style.display = "inline-block";
+          clearInterval(popupInterval);
+        } else if (item.status === "downloading") {
+          if (statusEl) statusEl.textContent = "Sedang Mengunduh...";
+        } else if (item.status === "error") {
+          if (statusEl) {
+            statusEl.textContent = "Gagal: " + (item.error_message || "Terjadi kesalahan");
+            statusEl.style.color = "#dc2626";
+          }
+          clearInterval(popupInterval);
+        }
+      });
+    } catch (e) {
+      clearInterval(popupInterval);
+    }
   }, 800);
 }
 
@@ -189,12 +196,12 @@ function createIDMPanel(targetContainer) {
   const btnClose = panel.querySelector(".idm-panel-btn.close");
   const btnHelp = panel.querySelector(".idm-panel-btn.help");
 
-  // Prevent YouTube from intercepting clicks
-  ['click', 'mousedown', 'mouseup', 'dblclick'].forEach(evt => {
-    panel.addEventListener(evt, (e) => {
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-    }, true);
+  // Prevent parent click hijacking without stopping child events
+  panel.addEventListener('click', (e) => {
+    e.stopPropagation();
+  });
+  panel.addEventListener('mousedown', (e) => {
+    e.stopPropagation();
   });
 
   function populateOptions(options, title) {
@@ -211,21 +218,25 @@ function createIDMPanel(targetContainer) {
 
       item.onclick = (e) => {
         e.stopPropagation();
+        e.preventDefault();
         menu.classList.remove("show");
 
-        // Start download & popup progress
-        chrome.runtime.sendMessage({
-          type: "GRAB_MEDIA",
-          url: window.location.href,
-          title: title || document.title || "Video",
-          format_id: opt.format_id
-        }, (resp) => {
-          if (resp && resp.success && resp.data && resp.data.download_id) {
-            showDownloadProgressPopup(resp.data.download_id, title || document.title, opt.label);
-          } else {
-            alert("Gagal memulai unduhan. Pastikan ApexGet Desktop aktif di latar belakang.");
-          }
-        });
+        try {
+          chrome.runtime.sendMessage({
+            type: "GRAB_MEDIA",
+            url: window.location.href,
+            title: title || document.title || "Video",
+            format_id: opt.format_id
+          }, (resp) => {
+            if (resp && resp.success && resp.data && resp.data.download_id) {
+              showDownloadProgressPopup(resp.data.download_id, title || document.title, opt.label);
+            } else {
+              alert("Gagal memulai unduhan. Pastikan ApexGet Desktop aktif di latar belakang.");
+            }
+          });
+        } catch (err) {
+          alert("Silakan refresh halaman web ini (tekan F5) agar ekstensi ApexGet dapat tersambung kembali.");
+        }
       };
 
       qualityList.appendChild(item);
@@ -241,31 +252,36 @@ function createIDMPanel(targetContainer) {
 
     qualityList.innerHTML = `<div class="idm-quality-loading"><span>Memeriksa resolusi yang tersedia...</span></div>`;
 
-    chrome.runtime.sendMessage({
-      type: "PROBE_MEDIA",
-      url: currentUrl
-    }, (resp) => {
-      if (resp && resp.success && resp.data && resp.data.options) {
-        cachedProbeResults[currentUrl] = resp.data;
-        populateOptions(resp.data.options, resp.data.title);
-      } else {
-        // Fallback default options
-        const defaultOptions = [
-          { label: "Kualitas Terbaik (Full HD / Auto)", height: "Auto", format_id: "bestvideo+bestaudio/b/best" },
-          { label: "1080p (MP4 Full HD)", height: "1080p", format_id: "bestvideo[height<=1080]+bestaudio/best[height<=1080]/b/best" },
-          { label: "720p (MP4 HD)", height: "720p", format_id: "bestvideo[height<=720]+bestaudio/best[height<=720]/b/best" },
-          { label: "480p (MP4 SD)", height: "480p", format_id: "bestvideo[height<=480]+bestaudio/best[height<=480]/b/best" },
-          { label: "360p (MP4 SD)", height: "360p", format_id: "bestvideo[height<=360]+bestaudio/best[height<=360]/b/best" },
-          { label: "Audio Saja (MP3)", height: "MP3", format_id: "bestaudio/best" }
-        ];
-        populateOptions(defaultOptions, document.title);
-      }
-    });
+    try {
+      chrome.runtime.sendMessage({
+        type: "PROBE_MEDIA",
+        url: currentUrl
+      }, (resp) => {
+        if (resp && resp.success && resp.data && resp.data.options) {
+          cachedProbeResults[currentUrl] = resp.data;
+          populateOptions(resp.data.options, resp.data.title);
+        } else {
+          // Fallback default options if offline or error
+          const defaultOptions = [
+            { label: "Kualitas Terbaik (Full HD / Auto)", height: "Auto", format_id: "bestvideo+bestaudio/b/best" },
+            { label: "1080p (MP4 Full HD)", height: "1080p", format_id: "bestvideo[height<=1080]+bestaudio/best[height<=1080]/b/best" },
+            { label: "720p (MP4 HD)", height: "720p", format_id: "bestvideo[height<=720]+bestaudio/best[height<=720]/b/best" },
+            { label: "480p (MP4 SD)", height: "480p", format_id: "bestvideo[height<=480]+bestaudio/best[height<=480]/b/best" },
+            { label: "360p (MP4 SD)", height: "360p", format_id: "bestvideo[height<=360]+bestaudio/best[height<=360]/b/best" },
+            { label: "Audio Saja (MP3)", height: "MP3", format_id: "bestaudio/best" }
+          ];
+          populateOptions(defaultOptions, document.title);
+        }
+      });
+    } catch (err) {
+      alert("Silakan refresh halaman web ini (tekan F5) untuk memuat ekstensi yang baru diperbarui.");
+    }
   }
 
   // Toggle quality menu
   mainBtn.onclick = (e) => {
     e.stopPropagation();
+    e.preventDefault();
     const isShowing = menu.classList.contains("show");
     if (!isShowing) {
       menu.classList.add("show");
@@ -283,12 +299,14 @@ function createIDMPanel(targetContainer) {
   // Close button hides panel
   btnClose.onclick = (e) => {
     e.stopPropagation();
+    e.preventDefault();
     panel.style.display = "none";
   };
 
   // Help button
   btnHelp.onclick = (e) => {
     e.stopPropagation();
+    e.preventDefault();
     alert("ApexGet Video Grabber:\nKlik tombol ini untuk melihat resolusi yang tersedia (1080p, 720p, 480p, 360p, MP3) dan unduh langsung dengan dialog progres real-time.");
   };
 
@@ -297,7 +315,10 @@ function createIDMPanel(targetContainer) {
 
 // Injects the grabber on the top stacking level of the player
 function attachGrabber() {
-  // Check for YouTube movie player
+  // Remove any legacy blue badge elements if present
+  document.querySelectorAll(".apexget-video-badge").forEach(el => el.remove());
+
+  // Check for YouTube player
   const ytPlayer = document.getElementById("movie_player") || document.querySelector(".html5-video-player");
   if (ytPlayer) {
     if (!ytPlayer.querySelector(".idm-video-panel")) {
@@ -319,16 +340,23 @@ function attachGrabber() {
       if (pos === "static") {
         host.style.position = "relative";
       }
-      const panel = createIDMPanel(host);
-      host.appendChild(panel);
+      if (!host.querySelector(".idm-video-panel")) {
+        const panel = createIDMPanel(host);
+        host.appendChild(panel);
+      }
     }
   });
 }
 
-// Observe DOM for dynamic page navigation (YouTube SPA, reels, etc.)
+// Observe DOM for dynamic page navigation
 const observer = new MutationObserver(() => {
   attachGrabber();
 });
-
 observer.observe(document.body, { childList: true, subtree: true });
+
+// Listen for YouTube SPA navigation events
+window.addEventListener("yt-navigate-finish", () => {
+  setTimeout(attachGrabber, 500);
+});
+
 attachGrabber();
