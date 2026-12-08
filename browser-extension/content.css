@@ -1,10 +1,8 @@
 /* Classic IDM Floating Video Grabber Panel */
 .idm-video-panel {
-  position: absolute !important;
-  top: 14px !important;
-  right: 16px !important;
+  position: fixed !important;
   z-index: 2147483647 !important;
-  display: inline-flex !important;
+  display: inline-flex;
   align-items: center !important;
   background: linear-gradient(to bottom, #eff6fc 0%, #cbe0f6 45%, #a8c8ec 50%, #c3daf5 100%) !important;
   border: 1px solid #7398c8 !important;
@@ -226,18 +224,32 @@
   color: #173b75 !important;
 }
 
+.idm-popup-header-btns {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+.idm-popup-min,
 .idm-popup-close {
   background: transparent !important;
   border: none !important;
-  color: #555 !important;
+  color: #475569 !important;
   font-size: 14px !important;
   line-height: 1 !important;
   cursor: pointer !important;
-  padding: 0 4px !important;
+  padding: 2px 6px !important;
+  border-radius: 3px !important;
   font-weight: bold !important;
 }
 
+.idm-popup-min:hover {
+  background: rgba(255, 255, 255, 0.6) !important;
+  color: #0f172a !important;
+}
+
 .idm-popup-close:hover {
+  background: rgba(232, 17, 35, 0.12) !important;
   color: #e81123 !important;
 }
 
@@ -290,6 +302,10 @@
 
 .idm-popup-progressbar-fill.completed {
   background: linear-gradient(to bottom, #4ade80 0%, #16a34a 100%) !important;
+}
+
+.idm-popup-progressbar-fill.paused {
+  background: linear-gradient(to bottom, #fbbf24 0%, #d97706 100%) !important;
 }
 
 /* Metrics Table */
@@ -348,4 +364,91 @@
   background: #2563eb !important;
   border-color: #1d4ed8 !important;
   color: #ffffff !important;
+}
+
+.idm-btn.warning {
+  background: linear-gradient(to bottom, #fef3c7 0%, #fde68a 100%) !important;
+  border-color: #d97706 !important;
+  color: #92400e !important;
+}
+
+.idm-btn.danger {
+  background: linear-gradient(to bottom, #fee2e2 0%, #fecaca 100%) !important;
+  border-color: #dc2626 !important;
+  color: #991b1b !important;
+}
+
+/* Minimized Tray Pill (Bottom-Right) */
+.idm-tray-pill {
+  position: fixed !important;
+  bottom: 16px !important;
+  right: 16px !important;
+  z-index: 2147483647 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  background: linear-gradient(to bottom, #eff6fc 0%, #cbe0f6 100%) !important;
+  border: 1px solid #5d87b9 !important;
+  border-radius: 20px !important;
+  padding: 6px 12px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif !important;
+  cursor: pointer !important;
+  user-select: none !important;
+  pointer-events: auto !important;
+  max-width: 260px !important;
+}
+
+.idm-tray-pill:hover {
+  filter: brightness(1.04) !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5) !important;
+}
+
+.idm-tray-info {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  min-width: 110px !important;
+  max-width: 170px !important;
+}
+
+.idm-tray-top {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  color: #173b75 !important;
+}
+
+.idm-tray-title {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  font-weight: 600 !important;
+  font-size: 10.5px !important;
+}
+
+.idm-tray-bar-bg {
+  width: 100% !important;
+  height: 5px !important;
+  background: #cbd5e1 !important;
+  border-radius: 3px !important;
+  overflow: hidden !important;
+}
+
+.idm-tray-bar-fill {
+  height: 100% !important;
+  width: 0% !important;
+  background: #2563eb !important;
+  transition: width 0.3s ease !important;
+}
+
+.idm-tray-bar-fill.completed {
+  background: #16a34a !important;
+}
+
+.idm-tray-bar-fill.paused {
+  background: #d97706 !important;
 }

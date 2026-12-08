@@ -2,17 +2,62 @@ import asyncio
 import os
 import re
 import json
-import subprocess
+import time
 import glob
-from typing import Dict, Any, List, Optional, Callable
+import shutil
+import tempfile
+from typing import Dict, Any, List, Optional, Callable, Set
 from pathlib import Path
-from .database import db, detect_category
+from .database import db
+
 
 def sanitize_filename(name: str) -> str:
-    """Removes invalid Windows filename characters: \ / : * ? " < > |"""
+    """Removes invalid Windows filename characters: \\ / : * ? \" < > |"""
     clean = re.sub(r'[\\/*?:"<>|]', '_', name)
     clean = re.sub(r'\s+', ' ', clean).strip('. ')
     return clean[:120] if clean else "Video_Stream"
+
+
+def is_audio_format(format_id: str, filename: str = "") -> bool:
+    """Returns True only for audio-only formats (never for bestvideo+bestaudio)."""
+    fmt = (format_id or "").lower().strip()
+    if filename.lower().endswith(".mp3"):
+        return True
+    if not fmt:
+        return False
+    if "video" in fmt or "bv" in fmt:
+        return False
+    return fmt.startswith("bestaudio") or fmt == "audio" or "audio" in fmt
+
+
+def _build_ytdlp_base_cmd() -> List[str]:
+    cmd = ["yt-dlp"]
+    if shutil.which("node"):
+        cmd.extend(["--js-runtimes", "node"])
+    return cmd
+
+
+def _clean_ytdlp_error(err_text: str) -> str:
+    """Strips harmless deprecation notices and returns the core ERROR line(s)."""
+    lines = [ln.strip() for ln in (err_text or "").splitlines() if ln.strip()]
+    err_lines = [ln for ln in lines if ln.startswith("ERROR:") or "ERROR:" in ln]
+    if err_lines:
+        return err_lines[-1]
+    filtered = [ln for ln in lines if not ln.startswith("Deprecated Feature:")]
+    return filtered[-1] if filtered else (err_text.strip() or "Gagal memeriksa media")
+
+
+def _write_temp_cookies(cookies_txt: str) -> Optional[str]:
+    if not cookies_txt or not cookies_txt.strip():
+        return None
+    tmp = tempfile.NamedTemporaryFile(mode="w", suffix="_cookies.txt", delete=False, encoding="utf-8")
+    try:
+        tmp.write(cookies_txt)
+        tmp.flush()
+        return tmp.name
+    finally:
+        tmp.close()
+
 
 class MediaGrabber:
     def __init__(self, output_dir: str, event_cb: Optional[Callable] = None):
@@ -20,17 +65,23 @@ class MediaGrabber:
         self.event_cb = event_cb
         self.active_processes: Dict[str, asyncio.subprocess.Process] = {}
         self.active_streams: Dict[str, Dict[str, Any]] = {}
+        self.paused_ids: Set[str] = set()
+        self.stream_cookies: Dict[str, str] = {}
 
-    async def get_media_info(self, url: str) -> Dict[str, Any]:
+    async def get_media_info(self, url: str, cookies_txt: str = "") -> Dict[str, Any]:
         """Uses yt-dlp to extract video metadata and available qualities."""
-        cmd = [
-            "yt-dlp",
-            "--js-runtimes", "node",
+        if not shutil.which("yt-dlp"):
+            return {"success": False, "error": "yt-dlp tidak ditemukan di PATH sistem."}
+
+        cookie_file = _write_temp_cookies(cookies_txt)
+        cmd = _build_ytdlp_base_cmd() + [
             "--dump-single-json",
             "--no-warnings",
             "--no-playlist",
-            url
         ]
+        if cookie_file:
+            cmd.extend(["--cookies", cookie_file])
+        cmd.append(url)
 
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -38,69 +89,97 @@ class MediaGrabber:
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE
             )
-            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=35.0)
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=40.0)
 
             if proc.returncode != 0:
-                err_text = stderr.decode("utf-8", errors="ignore")
-                return {"success": False, "error": err_text or "Failed to inspect media"}
+                err_text = stderr.decode("utf-8", errors="ignore").strip()
+                return {"success": False, "error": _clean_ytdlp_error(err_text)}
 
             data = json.loads(stdout.decode("utf-8", errors="ignore"))
 
             title = data.get("title", "Video")
             clean_title = sanitize_filename(title)
             thumbnail = data.get("thumbnail", "")
-            duration = data.get("duration", 0)
+            duration = int(data.get("duration") or 0)
 
-            # Extract actual available video resolutions from formats
+            # Extract ONLY actual available video/audio streams from formats (exclude storyboards/mhtml)
             formats = data.get("formats", [])
             available_options = []
 
-            # Check existing heights in formats
-            available_heights = sorted(
-                list({f.get("height") for f in formats if f.get("height") and f.get("vcodec") != "none"}),
-                reverse=True
+            video_formats = [
+                f for f in formats
+                if f.get("vcodec") not in (None, "none")
+                and f.get("ext") != "mhtml"
+                and f.get("protocol") != "mhtml"
+                and f.get("height")
+            ]
+            has_audio = any(
+                f.get("acodec") not in (None, "none")
+                and f.get("ext") != "mhtml"
+                for f in formats
             )
 
-            # Add Best Option first
-            available_options.append({
-                "label": "Kualitas Terbaik (Full HD / Auto)",
-                "height": "Auto",
-                "format_id": "bestvideo+bestaudio/b/best",
-                "ext": "mp4",
-                "type": "video"
-            })
+            # Group by actual short-side resolution (matches YouTube's 1080p/720p for both landscape & vertical)
+            res_map: Dict[int, int] = {}  # display_res -> actual height for yt-dlp selector
+            for f in video_formats:
+                h = int(f.get("height") or 0)
+                w = int(f.get("width") or 0)
+                if h <= 0:
+                    continue
+                display_res = min(w, h) if (w > 0 and h > w) else h
+                # Keep the entry if not yet seen or if this height is larger
+                if display_res not in res_map or h > res_map[display_res]:
+                    res_map[display_res] = h
 
-            # Add each specific available resolution (1080p, 720p, 480p, 360p, etc.)
-            for h in available_heights:
-                if h in [2160, 1440, 1080, 720, 480, 360, 240, 144]:
-                    quality_tag = "4K" if h >= 2160 else ("2K" if h >= 1440 else ("HD" if h >= 720 else "SD"))
+            sorted_res = sorted(res_map.keys(), reverse=True)
+
+            if sorted_res:
+                best_res = sorted_res[0]
+                available_options.append({
+                    "label": f"Kualitas Terbaik ({best_res}p / Auto)",
+                    "height": "Auto",
+                    "format_id": "bestvideo+bestaudio/b/best",
+                    "ext": "mp4",
+                    "type": "video"
+                })
+
+                for disp_res in sorted_res:
+                    actual_h = res_map[disp_res]
+                    quality_tag = (
+                        "4K" if disp_res >= 2160 else
+                        ("2K" if disp_res >= 1440 else
+                         ("Full HD" if disp_res >= 1080 else
+                          ("HD" if disp_res >= 720 else "SD")))
+                    )
                     available_options.append({
-                        "label": f"{h}p ({quality_tag})",
-                        "height": f"{h}p",
-                        "format_id": f"bestvideo[height<={h}]+bestaudio/best[height<={h}]/b/best",
+                        "label": f"{disp_res}p ({quality_tag})",
+                        "height": f"{disp_res}p",
+                        "format_id": f"bestvideo[height={actual_h}]+bestaudio/best[height={actual_h}]/bestvideo[height<={actual_h}]+bestaudio/b/best",
                         "ext": "mp4",
                         "type": "video"
                     })
+            elif formats or data.get("url"):
+                # Single-format direct video without height metadata
+                available_options.append({
+                    "label": "Video (Kualitas Asli)",
+                    "height": "Auto",
+                    "format_id": "bestvideo+bestaudio/b/best",
+                    "ext": "mp4",
+                    "type": "video"
+                })
 
-            # If no heights detected, fallback to standard defaults
-            if len(available_options) == 1:
-                for h in [1080, 720, 480, 360]:
-                    available_options.append({
-                        "label": f"{h}p (MP4)",
-                        "height": f"{h}p",
-                        "format_id": f"bestvideo[height<={h}]+bestaudio/best[height<={h}]/b/best",
-                        "ext": "mp4",
-                        "type": "video"
-                    })
+            # Add Audio MP3 only if audio stream exists
+            if has_audio:
+                available_options.append({
+                    "label": "Audio Saja (MP3)",
+                    "height": "MP3",
+                    "format_id": "bestaudio/best",
+                    "ext": "mp3",
+                    "type": "audio"
+                })
 
-            # Add Audio MP3
-            available_options.append({
-                "label": "Audio Saja (MP3)",
-                "height": "MP3",
-                "format_id": "bestaudio/best",
-                "ext": "mp3",
-                "type": "audio"
-            })
+            if not available_options:
+                return {"success": False, "error": "Tidak ada format video/audio yang tersedia untuk URL ini."}
 
             return {
                 "success": True,
@@ -115,8 +194,15 @@ class MediaGrabber:
             return {"success": False, "error": "Waktu pemeriksaan media habis (Timeout)"}
         except Exception as e:
             return {"success": False, "error": str(e)}
+        finally:
+            if cookie_file and os.path.exists(cookie_file):
+                try:
+                    os.remove(cookie_file)
+                except Exception:
+                    pass
 
     async def pause(self, download_id: str):
+        self.paused_ids.add(download_id)
         if download_id in self.active_processes:
             try:
                 proc = self.active_processes[download_id]
@@ -128,33 +214,48 @@ class MediaGrabber:
             self.active_streams[download_id]["status"] = "paused"
         await db.update_download(download_id, {"status": "paused"})
 
-    async def download_stream(self, download_id: str, url: str, format_id: str, filename: str, save_dir: str):
+    async def download_stream(self, download_id: str, url: str, format_id: str, filename: str, save_dir: str, cookies_txt: str = ""):
         """Downloads stream via yt-dlp + ffmpeg with sanitization and real-time progress."""
+        self.paused_ids.discard(download_id)
+
+        if not shutil.which("yt-dlp"):
+            err_msg = "yt-dlp tidak ditemukan di PATH sistem."
+            await db.update_download(download_id, {"status": "error", "error_message": err_msg})
+            if self.event_cb:
+                await self.event_cb({"type": "error", "download_id": download_id, "error": err_msg})
+            return
+
         Path(save_dir).mkdir(parents=True, exist_ok=True)
         safe_filename = sanitize_filename(filename)
         out_template = os.path.join(save_dir, f"{safe_filename}.%(ext)s")
 
-        is_audio = "audio" in format_id or safe_filename.endswith(".mp3")
+        is_audio = is_audio_format(format_id, safe_filename)
         target_ext = "mp3" if is_audio else "mp4"
 
-        # Safe fallback format selector
         safe_format = format_id if "/" in format_id else f"{format_id}/b/bv*+ba/best"
+        if cookies_txt:
+            self.stream_cookies[download_id] = cookies_txt
+        effective_cookies = cookies_txt or self.stream_cookies.get(download_id, "")
+        cookie_file = _write_temp_cookies(effective_cookies)
 
-        cmd = [
-            "yt-dlp",
+        cmd = _build_ytdlp_base_cmd() + [
             "--newline",
             "--progress",
+            "--continue",
             "--no-warnings",
-            "--js-runtimes", "node",
+            "--no-playlist",
             "-f", safe_format,
             "-o", out_template,
-            url
         ]
+        if cookie_file:
+            cmd.extend(["--cookies", cookie_file])
 
         if is_audio:
             cmd.extend(["-x", "--audio-format", "mp3"])
         else:
             cmd.extend(["--merge-output-format", "mp4"])
+
+        cmd.append(url)
 
         self.active_streams[download_id] = {
             "progress_percent": 0,
@@ -164,6 +265,10 @@ class MediaGrabber:
             "downloaded_bytes": 0,
             "total_bytes": 0
         }
+
+        await db.update_download(download_id, {"status": "downloading", "error_message": None})
+
+        recent_errors: List[str] = []
 
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -178,13 +283,18 @@ class MediaGrabber:
             eta_regex = re.compile(r'ETA\s+([0-9:]+)')
             size_regex = re.compile(r'of\s+~?([0-9.]+\w+)')
 
-            last_db_update = 0
+            last_db_update = 0.0
 
             while True:
                 line_bytes = await proc.stdout.readline()
                 if not line_bytes:
                     break
                 line = line_bytes.decode("utf-8", errors="ignore").strip()
+                if not line:
+                    continue
+
+                if line.startswith("ERROR:") or "ERROR:" in line:
+                    recent_errors.append(line)
 
                 pct_match = percent_regex.search(line)
                 speed_match = speed_regex.search(line)
@@ -203,17 +313,17 @@ class MediaGrabber:
                     stream_info["eta_str"] = eta_str
                     stream_info["status"] = "downloading"
 
-                    # Convert size_str if present (e.g. 50.2MiB)
                     if size_str:
                         num_part = re.sub(r'[^0-9.]', '', size_str)
                         if num_part:
                             try:
                                 val = float(num_part)
-                                if "G" in size_str:
+                                upper_sz = size_str.upper()
+                                if "G" in upper_sz:
                                     total_b = int(val * 1024 * 1024 * 1024)
-                                elif "M" in size_str:
+                                elif "M" in upper_sz:
                                     total_b = int(val * 1024 * 1024)
-                                elif "K" in size_str:
+                                elif "K" in upper_sz:
                                     total_b = int(val * 1024)
                                 else:
                                     total_b = int(val)
@@ -222,7 +332,7 @@ class MediaGrabber:
                             except Exception:
                                 pass
 
-                    now = asyncio.get_event_loop().time()
+                    now = time.monotonic()
                     if now - last_db_update >= 1.0:
                         last_db_update = now
                         await db.update_download(download_id, {
@@ -237,30 +347,50 @@ class MediaGrabber:
                             "download_id": download_id,
                             "progress": pct,
                             "speed_str": speed_str,
+                            "eta_str": eta_str,
+                            "downloaded_bytes": stream_info.get("downloaded_bytes", 0),
+                            "total_bytes": stream_info.get("total_bytes", 0),
                             "status": "downloading"
                         })
 
             await proc.wait()
+
+            # If paused by user, do not mark as error
+            if download_id in self.paused_ids:
+                await db.update_download(download_id, {"status": "paused"})
+                if download_id in self.active_streams:
+                    self.active_streams[download_id]["status"] = "paused"
+                return
+
             if proc.returncode == 0:
-                # Find the final generated file
-                pattern = os.path.join(save_dir, f"{safe_filename}.*")
+                escaped_prefix = glob.escape(safe_filename)
+                pattern = os.path.join(save_dir, f"{escaped_prefix}.*")
                 matching_files = glob.glob(pattern)
                 final_file = None
                 final_size = 0
-                for f in matching_files:
-                    if not f.endswith(".part") and not f.endswith(".ytdl"):
-                        final_file = f
-                        final_size = os.path.getsize(f)
-                        break
+
+                # Prefer expected target extension first
+                preferred_path = os.path.join(save_dir, f"{safe_filename}.{target_ext}")
+                if os.path.exists(preferred_path):
+                    final_file = preferred_path
+                    final_size = os.path.getsize(preferred_path)
+                else:
+                    for f in matching_files:
+                        if not f.endswith(".part") and not f.endswith(".ytdl") and not f.endswith(".temp"):
+                            final_file = f
+                            final_size = os.path.getsize(f)
+                            break
 
                 real_name = os.path.basename(final_file) if final_file else f"{safe_filename}.{target_ext}"
+                now_str = time.strftime("%Y-%m-%d %H:%M:%S")
 
                 await db.update_download(download_id, {
                     "status": "completed",
                     "filename": real_name,
                     "total_bytes": final_size,
                     "downloaded_bytes": final_size,
-                    "completed_at": asyncio.get_event_loop().time()
+                    "completed_at": now_str,
+                    "error_message": None
                 })
 
                 if download_id in self.active_streams:
@@ -274,13 +404,34 @@ class MediaGrabber:
                         "filename": real_name
                     })
             else:
-                await db.update_download(download_id, {"status": "error", "error_message": "Proses unduhan yt-dlp gagal"})
+                err_msg = recent_errors[-1] if recent_errors else f"Proses unduhan yt-dlp gagal (kode {proc.returncode})"
+                await db.update_download(download_id, {"status": "error", "error_message": err_msg})
                 if download_id in self.active_streams:
                     self.active_streams[download_id]["status"] = "error"
+                if self.event_cb:
+                    await self.event_cb({
+                        "type": "error",
+                        "download_id": download_id,
+                        "error": err_msg
+                    })
 
         except asyncio.CancelledError:
             await self.pause(download_id)
         except Exception as e:
-            await db.update_download(download_id, {"status": "error", "error_message": str(e)})
+            err_msg = str(e)
+            await db.update_download(download_id, {"status": "error", "error_message": err_msg})
+            if download_id in self.active_streams:
+                self.active_streams[download_id]["status"] = "error"
+            if self.event_cb:
+                await self.event_cb({
+                    "type": "error",
+                    "download_id": download_id,
+                    "error": err_msg
+                })
         finally:
             self.active_processes.pop(download_id, None)
+            if cookie_file and os.path.exists(cookie_file):
+                try:
+                    os.remove(cookie_file)
+                except Exception:
+                    pass

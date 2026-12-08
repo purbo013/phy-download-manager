@@ -1,17 +1,37 @@
 import asyncio
 import os
 import uuid
-import time
-from typing import Dict, Any, List, Optional, Callable
+from typing import Dict, Any, Optional, Callable, Set
 from .database import db, detect_category
 from .downloader import DownloadTask
-from .grabber import MediaGrabber
+from .grabber import MediaGrabber, sanitize_filename, is_audio_format
+
+STREAM_DOMAINS = (
+    "youtube.com",
+    "youtu.be",
+    "tiktok.com",
+    "instagram.com",
+    "twitter.com",
+    "x.com",
+    "facebook.com",
+    "fb.watch",
+    "vimeo.com",
+    "twitch.tv",
+    "dailymotion.com",
+)
+
+
+def is_stream_url(url: str) -> bool:
+    lower_url = (url or "").lower()
+    return any(domain in lower_url for domain in STREAM_DOMAINS) or lower_url.endswith((".m3u8", ".mpd"))
+
 
 class QueueManager:
     def __init__(self, broadcast_cb: Optional[Callable] = None):
         self.broadcast_cb = broadcast_cb
         self.active_tasks: Dict[str, DownloadTask] = {}
         self.running_task_handles: Dict[str, asyncio.Task] = {}
+        self.starting_ids: Set[str] = set()
         self.media_grabber: Optional[MediaGrabber] = None
         self.is_running = True
         self.scheduler_task: Optional[asyncio.Task] = None
@@ -20,21 +40,28 @@ class QueueManager:
         settings = await db.get_settings()
         default_dir = settings.get("default_download_dir", os.path.abspath("downloads"))
         self.media_grabber = MediaGrabber(default_dir, self.handle_task_event)
+
+        # Reset any stale 'downloading' records from a previous crash/restart to 'paused'
+        all_downloads = await db.get_all_downloads()
+        for d in all_downloads:
+            if d["status"] == "downloading":
+                await db.update_download(d["id"], {"status": "paused"})
+
         self.scheduler_task = asyncio.create_task(self._process_queue_loop())
 
     async def handle_task_event(self, event: Dict[str, Any]):
         if self.broadcast_cb:
             await self.broadcast_cb(event)
 
-        # If completed, check for after-complete actions or auto-trigger next
-        if event.get("type") == "completed":
+        ev_type = event.get("type")
+        if ev_type in ("completed", "error"):
             download_id = event.get("download_id")
-            if download_id in self.active_tasks:
-                del self.active_tasks[download_id]
-            if download_id in self.running_task_handles:
-                del self.running_task_handles[download_id]
+            if download_id:
+                self.active_tasks.pop(download_id, None)
+                self.running_task_handles.pop(download_id, None)
+                self.starting_ids.discard(download_id)
 
-            # Trigger next in queue
+            # Trigger next queued download
             await self._check_queue()
 
     async def _process_queue_loop(self):
@@ -45,16 +72,24 @@ class QueueManager:
                 print(f"[QueueManager] Error in queue loop: {e}")
             await asyncio.sleep(2)
 
+    def _get_active_count(self) -> int:
+        http_active = sum(1 for t in self.active_tasks.values() if t.status == "downloading")
+        media_active = len(self.media_grabber.active_processes) if self.media_grabber else 0
+        return http_active + media_active
+
     async def _check_queue(self):
         settings = await db.get_settings()
-        max_concurrent = int(settings.get("max_concurrent_downloads", 3))
+        max_concurrent = max(1, int(settings.get("max_concurrent_downloads", 3)))
 
-        active_count = len([t for t in self.active_tasks.values() if t.status == "downloading"])
+        active_count = self._get_active_count()
         if active_count >= max_concurrent:
             return
 
         all_downloads = await db.get_all_downloads()
-        queued = [d for d in all_downloads if d["status"] == "queued"]
+        queued = [
+            d for d in all_downloads
+            if d["status"] == "queued" and d["id"] not in self.starting_ids
+        ]
 
         slots_available = max_concurrent - active_count
         for d in queued[:slots_available]:
@@ -63,20 +98,20 @@ class QueueManager:
     async def add_download(self, url: str, filename: Optional[str] = None,
                            save_dir: Optional[str] = None, segments: int = 8,
                            cookies: str = "", user_agent: str = "",
-                           auto_start: bool = True) -> str:
+                           referrer: str = "", auto_start: bool = True) -> str:
         settings = await db.get_settings()
         default_dir = settings.get("default_download_dir", os.path.abspath("downloads"))
+        speed_limit = int(settings.get("speed_limit_kbps", 0) or 0)
 
         download_id = str(uuid.uuid4())[:8]
         target_dir = save_dir or default_dir
 
-        # Temporary initial filename
-        initial_name = filename or "file_" + download_id
-        category = detect_category(initial_name)
+        stream_flag = 1 if is_stream_url(url) else 0
+        initial_name = filename or f"file_{download_id}"
+        category = "Videos" if stream_flag else detect_category(initial_name)
 
-        if settings.get("auto_categorize", "true") == "true":
-            cat_dir = os.path.join(target_dir, category)
-            target_dir = cat_dir
+        if settings.get("auto_categorize", "true") == "true" and not save_dir:
+            target_dir = os.path.join(target_dir, category)
 
         record = {
             "id": download_id,
@@ -87,16 +122,17 @@ class QueueManager:
             "total_bytes": 0,
             "downloaded_bytes": 0,
             "status": "queued" if auto_start else "paused",
-            "segments_count": segments,
+            "segments_count": max(1, min(32, int(segments or 8))),
             "cookies": cookies,
             "user_agent": user_agent,
-            "can_resume": 1
+            "referrer": referrer,
+            "speed_limit_kbps": speed_limit,
+            "can_resume": 0 if stream_flag else 1,
+            "is_media": stream_flag,
+            "format_id": "bestvideo+bestaudio/b/best" if stream_flag else ""
         }
 
         await db.add_download(record)
-
-        if auto_start:
-            asyncio.create_task(self.start_download(download_id))
 
         if self.broadcast_cb:
             await self.broadcast_cb({
@@ -104,55 +140,106 @@ class QueueManager:
                 "item": record
             })
 
+        if auto_start:
+            asyncio.create_task(self._check_queue())
+
         return download_id
 
     async def start_download(self, download_id: str):
+        if download_id in self.starting_ids:
+            return
+        if download_id in self.active_tasks and self.active_tasks[download_id].status == "downloading":
+            return
+        if self.media_grabber and download_id in self.media_grabber.active_processes:
+            return
+
         d_record = await db.get_download(download_id)
         if not d_record:
             return
 
-        is_stream = d_record.get("is_media") or any(domain in d_record["url"] for domain in ["youtube.com", "youtu.be", "tiktok.com", "instagram.com", "twitter.com", "x.com"])
+        self.starting_ids.add(download_id)
 
-        if is_stream:
-            if self.media_grabber:
-                fmt = d_record.get("format_id") or "bestvideo+bestaudio/best"
+        try:
+            is_stream = bool(d_record.get("is_media")) or is_stream_url(d_record["url"])
+
+            if is_stream:
+                if not self.media_grabber:
+                    self.starting_ids.discard(download_id)
+                    return
+
+                fmt = d_record.get("format_id") or "bestvideo+bestaudio/b/best"
                 base_name = os.path.splitext(d_record["filename"])[0]
-                await db.update_download(download_id, {"status": "downloading"})
-                asyncio.create_task(
-                    self.media_grabber.download_stream(
-                        download_id=download_id,
-                        url=d_record["url"],
-                        format_id=fmt,
-                        filename=base_name,
-                        save_dir=d_record["save_directory"]
-                    )
-                )
-            return
+                save_dir = d_record["save_directory"]
 
-        if download_id in self.active_tasks and self.active_tasks[download_id].status == "downloading":
-            return
+                await db.update_download(download_id, {
+                    "status": "downloading",
+                    "is_media": 1,
+                    "format_id": fmt,
+                    "error_message": None
+                })
 
-        task = DownloadTask(d_record, event_cb=self.handle_task_event)
-        self.active_tasks[download_id] = task
+                async def _run_stream():
+                    try:
+                        nonlocal base_name, save_dir
+                        # If added via plain URL without probing title first, probe title now
+                        if base_name == f"file_{download_id}" or not base_name:
+                            info = await self.media_grabber.get_media_info(d_record["url"])
+                            if info.get("success") and info.get("title"):
+                                base_name = sanitize_filename(info["title"])
+                                ext = "mp3" if is_audio_format(fmt) else "mp4"
+                                await db.update_download(download_id, {
+                                    "filename": f"{base_name}.{ext}"
+                                })
 
-        async def _run():
-            try:
-                await task.start()
-            except Exception as e:
-                print(f"Error running task {download_id}: {e}")
+                        await self.media_grabber.download_stream(
+                            download_id=download_id,
+                            url=d_record["url"],
+                            format_id=fmt,
+                            filename=base_name,
+                            save_dir=save_dir
+                        )
+                    finally:
+                        self.starting_ids.discard(download_id)
+                        self.running_task_handles.pop(download_id, None)
 
-        h = asyncio.create_task(_run())
-        self.running_task_handles[download_id] = h
+                h = asyncio.create_task(_run_stream())
+                self.running_task_handles[download_id] = h
+                return
+
+            task = DownloadTask(d_record, event_cb=self.handle_task_event)
+            self.active_tasks[download_id] = task
+
+            async def _run_http():
+                try:
+                    await task.start()
+                except Exception as e:
+                    print(f"[QueueManager] Error running task {download_id}: {e}")
+                finally:
+                    self.starting_ids.discard(download_id)
+                    self.running_task_handles.pop(download_id, None)
+
+            h = asyncio.create_task(_run_http())
+            self.running_task_handles[download_id] = h
+        except Exception:
+            self.starting_ids.discard(download_id)
+            raise
 
     async def pause_download(self, download_id: str):
+        self.starting_ids.discard(download_id)
+
         if self.media_grabber and download_id in self.media_grabber.active_processes:
             await self.media_grabber.pause(download_id)
+            if download_id in self.running_task_handles:
+                self.running_task_handles.pop(download_id, None)
         elif download_id in self.active_tasks:
             await self.active_tasks[download_id].pause()
-            if download_id in self.running_task_handles:
-                self.running_task_handles[download_id].cancel()
-                del self.running_task_handles[download_id]
+            handle = self.running_task_handles.pop(download_id, None)
+            if handle and not handle.done():
+                handle.cancel()
         else:
+            handle = self.running_task_handles.pop(download_id, None)
+            if handle and not handle.done():
+                handle.cancel()
             await db.update_download(download_id, {"status": "paused"})
 
         if self.broadcast_cb:
@@ -162,11 +249,14 @@ class QueueManager:
             })
 
     async def pause_all(self):
-        for task_id in list(self.active_tasks.keys()):
+        ids_to_pause = set(self.active_tasks.keys())
+        if self.media_grabber:
+            ids_to_pause.update(self.media_grabber.active_processes.keys())
+        for task_id in list(ids_to_pause):
             await self.pause_download(task_id)
 
     async def resume_download(self, download_id: str):
-        await db.update_download(download_id, {"status": "queued"})
+        await db.update_download(download_id, {"status": "queued", "error_message": None})
         await self.start_download(download_id)
 
     async def delete_download(self, download_id: str, delete_file: bool = False):
@@ -182,8 +272,12 @@ class QueueManager:
                     except Exception:
                         pass
         await db.delete_download(download_id)
-        if download_id in self.active_tasks:
-            del self.active_tasks[download_id]
+        self.active_tasks.pop(download_id, None)
+        self.running_task_handles.pop(download_id, None)
+        self.starting_ids.discard(download_id)
+        if self.media_grabber:
+            self.media_grabber.active_streams.pop(download_id, None)
+            self.media_grabber.paused_ids.discard(download_id)
         if self.broadcast_cb:
             await self.broadcast_cb({
                 "type": "item_deleted",

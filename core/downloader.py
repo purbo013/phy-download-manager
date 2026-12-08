@@ -8,12 +8,23 @@ from typing import Dict, Any, Optional, Callable, List
 from pathlib import Path
 from .database import db, detect_category
 
-CHUNK_SIZE = 64 * 1024 # 64 KB
+CHUNK_SIZE = 64 * 1024  # 64 KB
+DEFAULT_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+class RangeNotSupportedError(Exception):
+    """Raised when a server ignores the Range header and returns HTTP 200."""
+
 
 class SegmentWorker:
     def __init__(self, download_id: str, segment_num: int, start: int, current: int, end: int,
                  target_file: str, url: str, headers: Dict[str, str],
-                 progress_cb: Callable, speed_limiter: Optional[Any] = None):
+                 progress_cb: Callable, speed_limiter: Optional[Any] = None,
+                 max_retries: int = 3):
         self.download_id = download_id
         self.segment_num = segment_num
         self.start = start
@@ -24,60 +35,95 @@ class SegmentWorker:
         self.headers = headers
         self.progress_cb = progress_cb
         self.speed_limiter = speed_limiter
-        self.is_finished = (self.current >= self.end)
+        self.max_retries = max_retries
+        self.is_finished = (self.current > self.end)
         self.is_paused = False
 
-    async def run(self, client: httpx.AsyncClient, file_lock: asyncio.Lock):
+    async def run(self, client: httpx.AsyncClient, file_handle, file_lock: asyncio.Lock):
         if self.is_finished:
             return
 
-        range_hdr = f"bytes={self.current}-{self.end}"
-        req_headers = dict(self.headers)
-        req_headers["Range"] = range_hdr
+        attempt = 0
+        while not self.is_finished and not self.is_paused:
+            range_hdr = f"bytes={self.current}-{self.end}"
+            req_headers = dict(self.headers)
+            req_headers["Range"] = range_hdr
 
-        try:
-            async with client.stream("GET", self.url, headers=req_headers, timeout=30.0) as resp:
-                if resp.status_code not in (200, 206):
-                    raise Exception(f"HTTP status {resp.status_code} on segment {self.segment_num}")
+            try:
+                async with client.stream("GET", self.url, headers=req_headers, timeout=30.0) as resp:
+                    if resp.status_code == 200:
+                        # Server ignored Range header; do not corrupt file
+                        raise RangeNotSupportedError(
+                            f"Server returned HTTP 200 instead of 206 for segment {self.segment_num}"
+                        )
+                    if resp.status_code != 206:
+                        raise Exception(f"HTTP status {resp.status_code} on segment {self.segment_num}")
 
-                async for chunk in resp.aiter_bytes(chunk_size=CHUNK_SIZE):
-                    if self.is_paused:
-                        break
+                    async for chunk in resp.aiter_bytes(chunk_size=CHUNK_SIZE):
+                        if self.is_paused:
+                            return
 
-                    chunk_len = len(chunk)
-                    if chunk_len == 0:
-                        continue
+                        if not chunk:
+                            continue
 
-                    # Write chunk to exact offset
-                    async with file_lock:
-                        def _write():
-                            with open(self.target_file, "r+b") as f:
-                                f.seek(self.current)
-                                f.write(chunk)
-                                f.flush()
-                        await asyncio.to_thread(_write)
+                        # Clamp chunk so we never write past self.end
+                        remaining = (self.end - self.current) + 1
+                        if remaining <= 0:
+                            break
+                        if len(chunk) > remaining:
+                            chunk = chunk[:remaining]
 
-                    self.current += chunk_len
-                    await self.progress_cb(self.segment_num, chunk_len, self.current)
+                        chunk_len = len(chunk)
+                        write_offset = self.current
 
-                    if self.speed_limiter:
-                        await self.speed_limiter.throttle(chunk_len)
+                        async with file_lock:
+                            def _write(offset=write_offset, data=chunk):
+                                file_handle.seek(offset)
+                                file_handle.write(data)
+                            await asyncio.to_thread(_write)
 
-                    if self.current > self.end:
-                        break
+                        self.current += chunk_len
+                        await self.progress_cb(self.segment_num, chunk_len, self.current)
 
-            if self.current >= self.end:
-                self.is_finished = True
-        except asyncio.CancelledError:
-            self.is_paused = True
-            raise
-        except Exception as e:
-            if not self.is_paused:
-                raise e
+                        if self.speed_limiter:
+                            await self.speed_limiter.throttle(chunk_len)
+
+                        if self.current > self.end:
+                            break
+
+                if self.current > self.end:
+                    self.is_finished = True
+                    return
+                elif not self.is_paused:
+                    # Stream ended early before segment completed -> retry
+                    attempt += 1
+                    if attempt > self.max_retries:
+                        raise Exception(
+                            f"Segmen {self.segment_num} terputus sebelum selesai ({self.current}/{self.end})"
+                        )
+                    await asyncio.sleep(min(2 * attempt, 5))
+
+            except asyncio.CancelledError:
+                self.is_paused = True
+                raise
+            except RangeNotSupportedError:
+                raise
+            except (httpx.TransportError, httpx.TimeoutException) as e:
+                if self.is_paused:
+                    return
+                attempt += 1
+                if attempt > self.max_retries:
+                    raise Exception(f"Koneksi segmen {self.segment_num} gagal: {e}")
+                await asyncio.sleep(min(2 * attempt, 5))
+            except Exception as e:
+                if not self.is_paused:
+                    raise e
+                return
+
 
 class SpeedLimiter:
     def __init__(self, limit_kbps: int):
-        self.limit_kbps = limit_kbps # in KB/s (0 = unlimited)
+        self.limit_kbps = limit_kbps  # in KB/s (0 = unlimited)
         self.last_check = time.time()
         self.bytes_in_window = 0
 
@@ -102,22 +148,63 @@ class SpeedLimiter:
             self.last_check = time.time()
             self.bytes_in_window = 0
 
+
+def _extract_filename_from_headers(resp: httpx.Response) -> str:
+    content_disp = resp.headers.get("content-disposition", "")
+    filename = ""
+    if content_disp:
+        # Prefer RFC 5987 filename*=UTF-8''...
+        m_ext = re.search(r"filename\*\s*=\s*(?:UTF-8|utf-8)?''([^;\r\n]+)", content_disp)
+        if m_ext:
+            filename = unquote(m_ext.group(1).strip().strip("'\""))
+        else:
+            m_quoted = re.search(r'filename\s*=\s*"([^"]+)"', content_disp, re.IGNORECASE)
+            if m_quoted:
+                filename = unquote(m_quoted.group(1).strip())
+            else:
+                m_plain = re.search(r'filename\s*=\s*([^;\r\n]+)', content_disp, re.IGNORECASE)
+                if m_plain:
+                    filename = unquote(m_plain.group(1).strip().strip("'\""))
+
+    if not filename:
+        parsed = urlparse(str(resp.url))
+        base = os.path.basename(unquote(parsed.path))
+        if base and "." in base:
+            filename = base
+        elif base:
+            filename = base
+
+    if not filename:
+        filename = "downloaded_file.bin"
+
+    # Clean filename from illegal Windows characters
+    filename = re.sub(r'[\\/*?:"<>|]', '_', filename).strip('. ')
+    return filename or "downloaded_file.bin"
+
+
+def _is_placeholder_filename(name: str, download_id: str) -> bool:
+    if not name:
+        return True
+    return name in ("download", f"file_{download_id}")
+
+
 class DownloadTask:
     def __init__(self, download_data: Dict[str, Any], event_cb: Optional[Callable] = None):
         self.id = download_data["id"]
         self.url = download_data["url"]
         self.filename = download_data["filename"]
         self.save_dir = download_data["save_directory"]
-        self.total_bytes = download_data.get("total_bytes", 0)
-        self.downloaded_bytes = download_data.get("downloaded_bytes", 0)
+        self.total_bytes = int(download_data.get("total_bytes") or 0)
+        self.downloaded_bytes = int(download_data.get("downloaded_bytes") or 0)
         self.status = download_data.get("status", "queued")
         self.can_resume = bool(download_data.get("can_resume", 1))
-        self.segments_count = int(download_data.get("segments_count", 8))
-        self.etag = download_data.get("etag", "")
-        self.last_modified = download_data.get("last_modified", "")
-        self.speed_limit_kbps = int(download_data.get("speed_limit_kbps", 0))
-        self.cookies = download_data.get("cookies", "")
-        self.user_agent = download_data.get("user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ApexGet/1.0")
+        self.segments_count = max(1, min(32, int(download_data.get("segments_count") or 8)))
+        self.etag = download_data.get("etag") or ""
+        self.last_modified = download_data.get("last_modified") or ""
+        self.speed_limit_kbps = int(download_data.get("speed_limit_kbps") or 0)
+        self.cookies = download_data.get("cookies") or ""
+        self.user_agent = download_data.get("user_agent") or DEFAULT_USER_AGENT
+        self.referrer = download_data.get("referrer") or ""
 
         self.event_cb = event_cb
         self.segments: List[Dict[str, Any]] = []
@@ -132,95 +219,147 @@ class DownloadTask:
         self.speed_bps = 0
         self.last_bytes = self.downloaded_bytes
         self.last_time = time.time()
-        self.speed_history = []
+        self.speed_history: List[int] = []
         self._stop_event = asyncio.Event()
 
     def get_headers(self) -> Dict[str, str]:
         headers = {
-            "User-Agent": self.user_agent or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ApexGet/1.0",
+            "User-Agent": self.user_agent or DEFAULT_USER_AGENT,
             "Accept": "*/*",
             "Accept-Encoding": "identity",
             "Connection": "keep-alive"
         }
         if self.cookies:
             headers["Cookie"] = self.cookies
+        if self.referrer:
+            headers["Referer"] = self.referrer
         return headers
 
+    def _parse_probe_response(self, resp: httpx.Response) -> Dict[str, Any]:
+        content_length = 0
+        raw_cl = resp.headers.get("content-length", "")
+        if raw_cl.isdigit():
+            content_length = int(raw_cl)
+
+        content_range = resp.headers.get("content-range", "")
+        if content_range and "/" in content_range:
+            total_part = content_range.split("/")[-1].strip()
+            if total_part.isdigit():
+                content_length = int(total_part)
+            elif resp.status_code == 206:
+                # bytes 0-0/* means unknown total size, don't mistake 1 byte for total
+                content_length = 0
+
+        accept_ranges = (
+            resp.headers.get("accept-ranges", "").lower() == "bytes"
+            or resp.status_code == 206
+        )
+        etag = resp.headers.get("etag", "")
+        last_modified = resp.headers.get("last-modified", "")
+        detected_name = _extract_filename_from_headers(resp)
+
+        return {
+            "status_code": resp.status_code,
+            "total_bytes": content_length,
+            "accept_ranges": accept_ranges,
+            "etag": etag,
+            "last_modified": last_modified,
+            "filename": detected_name,
+        }
+
     async def probe(self) -> Dict[str, Any]:
-        """Probes the URL for file size, resume capability, and content disposition filename."""
+        """Probes the URL for file size, resume capability, and filename without downloading the body."""
         headers = self.get_headers()
-        async with httpx.AsyncClient(follow_redirects=True, timeout=15.0) as client:
-            resp = await client.head(self.url, headers=headers)
-            if resp.status_code >= 400 or "content-length" not in resp.headers:
-                # Fallback to GET stream with range 0-0
+        info: Optional[Dict[str, Any]] = None
+
+        async with httpx.AsyncClient(follow_redirects=True, timeout=20.0) as client:
+            # 1. Try HEAD first
+            try:
+                head_resp = await client.head(self.url, headers=headers)
+                if head_resp.status_code < 400:
+                    parsed = self._parse_probe_response(head_resp)
+                    if parsed["total_bytes"] > 0 and parsed["accept_ranges"]:
+                        info = parsed
+                    elif parsed["total_bytes"] > 0:
+                        # Still try Range 0-0 to verify range support if accept-ranges wasn't advertised
+                        info = parsed
+            except Exception:
+                pass
+
+            # 2. Fallback or verify Range support using streamed GET with Range: bytes=0-0
+            if info is None or not info["accept_ranges"]:
                 range_headers = dict(headers)
                 range_headers["Range"] = "bytes=0-0"
-                resp = await client.get(self.url, headers=range_headers)
-
-            content_length = int(resp.headers.get("content-length", 0))
-            content_range = resp.headers.get("content-range", "")
-            if content_range and "/" in content_range:
                 try:
-                    total = int(content_range.split("/")[-1])
-                    if total > 0:
-                        content_length = total
-                except Exception:
-                    pass
+                    async with client.stream("GET", self.url, headers=range_headers) as resp:
+                        if resp.status_code < 400:
+                            parsed = self._parse_probe_response(resp)
+                            if info is None or parsed["total_bytes"] > 0 or parsed["accept_ranges"]:
+                                info = parsed
+                        elif resp.status_code == 416:
+                            # Range not satisfiable (maybe 0-byte file or Range rejected), try plain GET
+                            pass
+                        elif info is None:
+                            raise Exception(f"Server menolak permintaan (HTTP {resp.status_code})")
+                except Exception as e:
+                    if info is None:
+                        # 3. Last resort: plain streamed GET without Range header
+                        async with client.stream("GET", self.url, headers=headers) as resp:
+                            if resp.status_code >= 400:
+                                raise Exception(f"Server menolak permintaan (HTTP {resp.status_code})")
+                            info = self._parse_probe_response(resp)
 
-            accept_ranges = resp.headers.get("accept-ranges", "").lower() == "bytes" or resp.status_code == 206
-            etag = resp.headers.get("etag", "")
-            last_modified = resp.headers.get("last-modified", "")
+            if info is None:
+                async with client.stream("GET", self.url, headers=headers) as resp:
+                    if resp.status_code >= 400:
+                        raise Exception(f"Server menolak permintaan (HTTP {resp.status_code})")
+                    info = self._parse_probe_response(resp)
 
-            # Filename detection
-            content_disp = resp.headers.get("content-disposition", "")
-            filename = ""
-            if content_disp:
-                match = re.search(r'filename\*?=(?:UTF-8\'\')?["\']?([^";\r\n]*)["\']?', content_disp, re.IGNORECASE)
-                if match:
-                    filename = unquote(match.group(1).strip().strip("'\""))
+        self.total_bytes = info["total_bytes"]
+        self.can_resume = bool(info["accept_ranges"] and self.total_bytes > 0)
+        self.etag = info["etag"]
+        self.last_modified = info["last_modified"]
 
-            if not filename:
-                parsed = urlparse(str(resp.url))
-                filename = os.path.basename(unquote(parsed.path))
-                if not filename or "." not in filename:
-                    filename = "downloaded_file.bin"
+        if _is_placeholder_filename(self.filename, self.id):
+            self.filename = info["filename"]
 
-            # Clean filename from illegal characters
-            filename = re.sub(r'[\\/*?:"<>|]', '_', filename)
+        # Update save_dir category folder if it was auto-placed in Miscellaneous
+        new_category = detect_category(self.filename)
+        if os.path.basename(os.path.normpath(self.save_dir)) == "Miscellaneous" and new_category != "Miscellaneous":
+            parent_dir = os.path.dirname(os.path.normpath(self.save_dir))
+            self.save_dir = os.path.join(parent_dir, new_category)
 
-            self.total_bytes = content_length
-            self.can_resume = accept_ranges and (content_length > 0)
-            self.etag = etag
-            self.last_modified = last_modified
-            if not self.filename or self.filename == "download":
-                self.filename = filename
-            self.target_path = os.path.join(self.save_dir, self.filename)
-            self.temp_path = self.target_path + ".apexget"
+        self.target_path = os.path.join(self.save_dir, self.filename)
+        self.temp_path = self.target_path + ".apexget"
 
-            return {
-                "total_bytes": self.total_bytes,
-                "can_resume": self.can_resume,
-                "filename": self.filename,
-                "etag": self.etag,
-                "last_modified": self.last_modified
-            }
+        return {
+            "total_bytes": self.total_bytes,
+            "can_resume": self.can_resume,
+            "filename": self.filename,
+            "save_directory": self.save_dir,
+            "category": new_category,
+            "etag": self.etag,
+            "last_modified": self.last_modified,
+        }
 
     async def _on_chunk_progress(self, segment_num: int, chunk_len: int, current_offset: int):
         self.downloaded_bytes += chunk_len
         for s in self.segments:
             if s["segment_number"] == segment_num:
                 s["current_offset"] = current_offset
-                if current_offset >= s["end_offset"]:
+                if s["end_offset"] >= 0 and current_offset > s["end_offset"]:
                     s["is_finished"] = 1
                 break
 
     async def _speed_monitor_loop(self):
         while not self._stop_event.is_set():
             await asyncio.sleep(0.5)
+            if self._stop_event.is_set():
+                break
             now = time.time()
             elapsed = now - self.last_time
             if elapsed >= 0.5:
-                bytes_diff = self.downloaded_bytes - self.last_bytes
+                bytes_diff = max(0, self.downloaded_bytes - self.last_bytes)
                 self.speed_bps = int(bytes_diff / elapsed)
                 self.last_bytes = self.downloaded_bytes
                 self.last_time = now
@@ -235,13 +374,14 @@ class DownloadTask:
                     "downloaded_bytes": self.downloaded_bytes,
                     "status": self.status
                 })
-                if self.can_resume:
+                if self.can_resume and self.segments:
                     await db.save_segments(self.id, self.segments)
 
                 if self.event_cb:
                     await self.event_cb({
                         "type": "progress",
                         "download_id": self.id,
+                        "filename": self.filename,
                         "downloaded_bytes": self.downloaded_bytes,
                         "total_bytes": self.total_bytes,
                         "speed_bps": self.speed_bps,
@@ -249,131 +389,214 @@ class DownloadTask:
                         "status": self.status
                     })
 
+    async def _download_single_stream(self, client: httpx.AsyncClient):
+        """Downloads using a single HTTP stream, safely handling non-resumable servers."""
+        req_headers = self.get_headers()
+        resume_from = 0
+        if self.can_resume and self.downloaded_bytes > 0 and os.path.exists(self.temp_path):
+            actual_size = os.path.getsize(self.temp_path)
+            if actual_size >= self.downloaded_bytes:
+                resume_from = self.downloaded_bytes
+                req_headers["Range"] = f"bytes={resume_from}-"
+
+        async with client.stream("GET", self.url, headers=req_headers, timeout=60.0) as resp:
+            if resp.status_code not in (200, 206):
+                raise Exception(f"HTTP status {resp.status_code}")
+
+            # If we asked for resume but server returned 200, restart from 0 cleanly
+            if resp.status_code == 200:
+                resume_from = 0
+                self.downloaded_bytes = 0
+                self.last_bytes = 0
+                if self.segments:
+                    self.segments[0]["current_offset"] = 0
+                    self.segments[0]["is_finished"] = 0
+
+            # Update total_bytes if server provides it now
+            if self.total_bytes <= 0:
+                raw_cl = resp.headers.get("content-length", "")
+                if raw_cl.isdigit():
+                    self.total_bytes = int(raw_cl) + resume_from
+                    if self.segments:
+                        self.segments[0]["end_offset"] = max(0, self.total_bytes - 1)
+                    await db.update_download(self.id, {"total_bytes": self.total_bytes})
+
+            mode = "r+b" if (resume_from > 0 and os.path.exists(self.temp_path)) else "wb"
+            file_handle = open(self.temp_path, mode)
+            try:
+                if resume_from > 0:
+                    file_handle.seek(resume_from)
+                    file_handle.truncate(resume_from)
+
+                async for chunk in resp.aiter_bytes(chunk_size=CHUNK_SIZE):
+                    if self._stop_event.is_set():
+                        break
+                    if not chunk:
+                        continue
+                    chunk_len = len(chunk)
+                    await asyncio.to_thread(file_handle.write, chunk)
+                    await self._on_chunk_progress(0, chunk_len, self.downloaded_bytes + chunk_len)
+                    if self.speed_limiter:
+                        await self.speed_limiter.throttle(chunk_len)
+                await asyncio.to_thread(file_handle.flush)
+            finally:
+                file_handle.close()
+
     async def start(self):
         self.status = "downloading"
         self._stop_event.clear()
         self.last_time = time.time()
         self.last_bytes = self.downloaded_bytes
-
-        Path(self.save_dir).mkdir(parents=True, exist_ok=True)
-
-        if not self.total_bytes or self.total_bytes <= 0:
-            await self.probe()
-
-        # Update database with probed info
-        await db.update_download(self.id, {
-            "total_bytes": self.total_bytes,
-            "filename": self.filename,
-            "can_resume": 1 if self.can_resume else 0,
-            "status": "downloading",
-            "category": detect_category(self.filename)
-        })
-
-        # Load or create segments
-        existing_segs = await db.get_segments(self.id)
-        if existing_segs and len(existing_segs) > 0 and os.path.exists(self.temp_path):
-            self.segments = existing_segs
-        else:
-            # Create segments
-            self.segments = []
-            if not self.can_resume or self.total_bytes <= 0 or self.segments_count <= 1:
-                # Single connection mode
-                self.segments_count = 1
-                self.segments.append({
-                    "segment_number": 0,
-                    "start_offset": 0,
-                    "current_offset": 0,
-                    "end_offset": self.total_bytes - 1 if self.total_bytes > 0 else 0,
-                    "is_finished": 0
-                })
-            else:
-                seg_size = self.total_bytes // self.segments_count
-                for i in range(self.segments_count):
-                    s_start = i * seg_size
-                    s_end = (self.total_bytes - 1) if (i == self.segments_count - 1) else ((i + 1) * seg_size - 1)
-                    self.segments.append({
-                        "segment_number": i,
-                        "start_offset": s_start,
-                        "current_offset": s_start,
-                        "end_offset": s_end,
-                        "is_finished": 0
-                    })
-
-            # Pre-allocate sparse file if total size known
-            def _init_file():
-                with open(self.temp_path, "wb") as f:
-                    if self.total_bytes > 0:
-                        f.seek(self.total_bytes - 1)
-                        f.write(b"\0")
-                    f.flush()
-            await asyncio.to_thread(_init_file)
-            await db.save_segments(self.id, self.segments)
-
-        # Start speed monitor
-        monitor_task = asyncio.create_task(self._speed_monitor_loop())
+        monitor_task: Optional[asyncio.Task] = None
 
         try:
-            # Build workers
-            self.workers = []
-            limits = httpx.Limits(max_keepalive_connections=self.segments_count + 4, max_connections=self.segments_count + 8)
-            async with httpx.AsyncClient(follow_redirects=True, limits=limits, timeout=60.0) as client:
-                if self.can_resume and self.segments_count > 1:
-                    worker_coros = []
-                    for s in self.segments:
-                        w = SegmentWorker(
-                            download_id=self.id,
-                            segment_num=s["segment_number"],
-                            start=s["start_offset"],
-                            current=s["current_offset"],
-                            end=s["end_offset"],
-                            target_file=self.temp_path,
-                            url=self.url,
-                            headers=self.get_headers(),
-                            progress_cb=self._on_chunk_progress,
-                            speed_limiter=self.speed_limiter
-                        )
-                        self.workers.append(w)
-                        worker_coros.append(w.run(client, self.file_lock))
-                    await asyncio.gather(*worker_coros)
+            if not self.total_bytes or self.total_bytes <= 0 or _is_placeholder_filename(self.filename, self.id):
+                await self.probe()
+
+            Path(self.save_dir).mkdir(parents=True, exist_ok=True)
+
+            # Update database with probed info and clear any old error_message
+            await db.update_download(self.id, {
+                "total_bytes": self.total_bytes,
+                "filename": self.filename,
+                "save_directory": self.save_dir,
+                "can_resume": 1 if self.can_resume else 0,
+                "status": "downloading",
+                "category": detect_category(self.filename),
+                "error_message": None
+            })
+
+            # Clamp segments for small files (< 128 KB -> 1 segment is faster & safer)
+            effective_segments = self.segments_count
+            if not self.can_resume or self.total_bytes < 128 * 1024:
+                effective_segments = 1
+
+            # Load existing segments if resuming an existing temp file
+            existing_segs = await db.get_segments(self.id)
+            use_existing = (
+                self.can_resume
+                and effective_segments > 1
+                and existing_segs
+                and len(existing_segs) == effective_segments
+                and os.path.exists(self.temp_path)
+                and os.path.getsize(self.temp_path) == self.total_bytes
+            )
+
+            if use_existing:
+                self.segments = existing_segs
+                # Recompute accurate downloaded_bytes from segments
+                self.downloaded_bytes = sum(
+                    max(0, min(s["current_offset"], s["end_offset"] + 1) - s["start_offset"])
+                    for s in self.segments
+                )
+                self.last_bytes = self.downloaded_bytes
+            else:
+                self.segments = []
+                if effective_segments <= 1:
+                    self.segments.append({
+                        "segment_number": 0,
+                        "start_offset": 0,
+                        "current_offset": self.downloaded_bytes if self.can_resume else 0,
+                        "end_offset": max(0, self.total_bytes - 1) if self.total_bytes > 0 else -1,
+                        "is_finished": 0
+                    })
                 else:
-                    # Single stream download
-                    async with client.stream("GET", self.url, headers=self.get_headers(), timeout=60.0) as resp:
-                        if resp.status_code not in (200, 206):
-                            raise Exception(f"HTTP status {resp.status_code}")
-                        async with self.file_lock:
-                            def _write_single():
-                                mode = "ab" if self.downloaded_bytes > 0 else "wb"
-                                with open(self.temp_path, mode) as f:
-                                    pass
-                            await asyncio.to_thread(_write_single)
+                    self.downloaded_bytes = 0
+                    self.last_bytes = 0
+                    seg_size = self.total_bytes // effective_segments
+                    for i in range(effective_segments):
+                        s_start = i * seg_size
+                        s_end = (self.total_bytes - 1) if (i == effective_segments - 1) else ((i + 1) * seg_size - 1)
+                        self.segments.append({
+                            "segment_number": i,
+                            "start_offset": s_start,
+                            "current_offset": s_start,
+                            "end_offset": s_end,
+                            "is_finished": 0
+                        })
 
-                        async for chunk in resp.aiter_bytes(chunk_size=CHUNK_SIZE):
-                            if self._stop_event.is_set():
-                                break
-                            chunk_len = len(chunk)
-                            def _append(data):
-                                with open(self.temp_path, "ab") as f:
-                                    f.write(data)
-                            await asyncio.to_thread(_append, chunk)
-                            await self._on_chunk_progress(0, chunk_len, self.downloaded_bytes + chunk_len)
-                            if self.speed_limiter:
-                                await self.speed_limiter.throttle(chunk_len)
+                    # Pre-allocate file only for multi-segment random-access writes
+                    def _init_file():
+                        with open(self.temp_path, "wb") as f:
+                            if self.total_bytes > 0:
+                                f.seek(self.total_bytes - 1)
+                                f.write(b"\0")
+                            f.flush()
+                    await asyncio.to_thread(_init_file)
 
-            # Check if all completed
-            if not self._stop_event.is_set():
-                # Final rename
-                if os.path.exists(self.target_path):
+                await db.save_segments(self.id, self.segments)
+
+            # Start speed monitor
+            monitor_task = asyncio.create_task(self._speed_monitor_loop())
+
+            # Build HTTP client and execute download
+            self.workers = []
+            limits = httpx.Limits(
+                max_keepalive_connections=effective_segments + 4,
+                max_connections=effective_segments + 8
+            )
+            async with httpx.AsyncClient(follow_redirects=True, limits=limits, timeout=60.0) as client:
+                if self.can_resume and effective_segments > 1:
+                    file_handle = open(self.temp_path, "r+b")
                     try:
-                        os.remove(self.target_path)
-                    except Exception:
-                        pass
-                os.rename(self.temp_path, self.target_path)
+                        worker_coros = []
+                        for s in self.segments:
+                            w = SegmentWorker(
+                                download_id=self.id,
+                                segment_num=s["segment_number"],
+                                start=s["start_offset"],
+                                current=s["current_offset"],
+                                end=s["end_offset"],
+                                target_file=self.temp_path,
+                                url=self.url,
+                                headers=self.get_headers(),
+                                progress_cb=self._on_chunk_progress,
+                                speed_limiter=self.speed_limiter
+                            )
+                            self.workers.append(w)
+                            worker_coros.append(w.run(client, file_handle, self.file_lock))
+                        try:
+                            await asyncio.gather(*worker_coros)
+                            await asyncio.to_thread(file_handle.flush)
+                        except RangeNotSupportedError:
+                            # Server lied about Range support -> fall back cleanly to single stream
+                            file_handle.close()
+                            file_handle = None
+                            self.can_resume = False
+                            self.downloaded_bytes = 0
+                            self.last_bytes = 0
+                            self.segments = [{
+                                "segment_number": 0,
+                                "start_offset": 0,
+                                "current_offset": 0,
+                                "end_offset": max(0, self.total_bytes - 1) if self.total_bytes > 0 else -1,
+                                "is_finished": 0
+                            }]
+                            await db.update_download(self.id, {"can_resume": 0, "downloaded_bytes": 0})
+                            await self._download_single_stream(client)
+                    finally:
+                        if file_handle is not None:
+                            file_handle.close()
+                else:
+                    await self._download_single_stream(client)
+
+            # Finalize if not paused/stopped
+            if not self._stop_event.is_set():
+                if not os.path.exists(self.temp_path):
+                    raise Exception("File sementara tidak ditemukan setelah unduhan selesai.")
+
+                os.replace(self.temp_path, self.target_path)
+                final_size = os.path.getsize(self.target_path)
+                self.total_bytes = final_size
+                self.downloaded_bytes = final_size
                 self.status = "completed"
                 now_str = time.strftime("%Y-%m-%d %H:%M:%S")
                 await db.update_download(self.id, {
                     "status": "completed",
-                    "downloaded_bytes": self.total_bytes if self.total_bytes > 0 else self.downloaded_bytes,
-                    "completed_at": now_str
+                    "total_bytes": final_size,
+                    "downloaded_bytes": final_size,
+                    "completed_at": now_str,
+                    "error_message": None
                 })
                 if self.event_cb:
                     await self.event_cb({
@@ -385,6 +608,8 @@ class DownloadTask:
         except asyncio.CancelledError:
             self.status = "paused"
             await db.update_download(self.id, {"status": "paused", "downloaded_bytes": self.downloaded_bytes})
+            if self.can_resume and self.segments:
+                await db.save_segments(self.id, self.segments)
         except Exception as e:
             self.status = "error"
             await db.update_download(self.id, {"status": "error", "error_message": str(e)})
@@ -396,7 +621,8 @@ class DownloadTask:
                 })
         finally:
             self._stop_event.set()
-            monitor_task.cancel()
+            if monitor_task is not None:
+                monitor_task.cancel()
 
     async def pause(self):
         self.status = "paused"
@@ -404,7 +630,7 @@ class DownloadTask:
         for w in self.workers:
             w.is_paused = True
         await db.update_download(self.id, {"status": "paused", "downloaded_bytes": self.downloaded_bytes})
-        if self.can_resume:
+        if self.can_resume and self.segments:
             await db.save_segments(self.id, self.segments)
         if self.event_cb:
             await self.event_cb({

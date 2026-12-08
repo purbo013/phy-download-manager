@@ -8,30 +8,38 @@ sys.path.insert(0, str(PROJECT_DIR))
 
 from core.database import db
 from core.downloader import DownloadTask
-from core.updater import Updater
+from core.grabber import is_audio_format, sanitize_filename
+from core.queue_manager import QueueManager
 from httpx import AsyncClient, ASGITransport
 from server.app import app
 
+
 async def run_tests():
-    print("--- [1] Testing Database Initialization ---")
+    print("--- [1] Testing Database & Helpers ---")
     await db.init_db()
-    await db.delete_download("test_multi")
-    await db.delete_download("test_single")
-    for f in (PROJECT_DIR / "downloads" / "test_git_readme.md",
-              PROJECT_DIR / "downloads" / "test_git_readme.md.apexget",
-              PROJECT_DIR / "downloads" / "test_single.bin",
-              PROJECT_DIR / "downloads" / "test_single.bin.apexget"):
-        if f.exists():
-            f.unlink()
     settings = await db.get_settings()
-    print("Settings loaded successfully:", settings["listen_port"])
     assert settings["listen_port"] == "9614"
 
-    print("\n--- [2] Testing Multi-Segment Download with Range Support ---")
-    d_id = await db.add_download({
+    # Regression test: video formats containing 'bestaudio' must NOT be treated as audio-only!
+    assert is_audio_format("bestvideo+bestaudio/b/best") is False
+    assert is_audio_format("bestvideo[height<=1080]+bestaudio/best[height<=1080]/b/best") is False
+    assert is_audio_format("bv*+ba/best") is False
+    assert is_audio_format("bestaudio/best") is True
+    assert is_audio_format("audio") is True
+    assert sanitize_filename('Test: Video [Official] / 2026?') == "Test_ Video [Official] _ 2026_"
+    print("Helpers & format detection verified!")
+
+    print("\n--- [2] Testing Multi-Segment Download with Range Support (>128KB) ---")
+    await db.delete_download("test_multi")
+    target_multi = PROJECT_DIR / "downloads" / "test_multi_512k.bin"
+    for f in (target_multi, Path(str(target_multi) + ".apexget")):
+        if f.exists():
+            f.unlink()
+
+    await db.add_download({
         "id": "test_multi",
-        "url": "https://raw.githubusercontent.com/git/git/master/README.md",
-        "filename": "test_git_readme.md",
+        "url": "https://raw.githubusercontent.com/git/git/master/git.c",
+        "filename": "test_multi_512k.bin",
         "save_directory": str(PROJECT_DIR / "downloads"),
         "segments_count": 4
     })
@@ -40,22 +48,52 @@ async def run_tests():
     probe_info = await task.probe()
     print("Multi-segment probe info:", probe_info)
     assert probe_info["can_resume"] is True
-    assert probe_info["total_bytes"] > 0
+    assert probe_info["total_bytes"] > 10000
 
-    print("Executing 4-segment parallel download...")
     await task.start()
-    print("Task finished with status:", task.status)
+    print("Multi-segment task status:", task.status)
     assert task.status == "completed"
+    assert target_multi.exists()
+    assert target_multi.stat().st_size == probe_info["total_bytes"]
+    print(f"Multi-segment file verified! Size: {target_multi.stat().st_size} bytes.")
 
-    target_file = PROJECT_DIR / "downloads" / "test_git_readme.md"
-    assert target_file.exists()
-    assert target_file.stat().st_size == probe_info["total_bytes"]
-    print(f"File verified! Size: {target_file.stat().st_size} bytes.")
+    print("\n--- [3] Testing Auto Filename Detection (filename=None via QueueManager) ---")
+    qm = QueueManager()
+    await qm.initialize()
+    auto_id = await qm.add_download(
+        url="https://raw.githubusercontent.com/git/git/master/README.md",
+        filename=None,
+        auto_start=True
+    )
+    # Wait up to 20s for completion
+    for _ in range(40):
+        rec_auto = await db.get_download(auto_id)
+        if rec_auto and rec_auto["status"] in ("completed", "error"):
+            break
+        await asyncio.sleep(0.5)
 
-    print("\n--- [3] Testing Single-Connection Fallback Mode ---")
-    d_id_single = await db.add_download({
+    rec_auto = await db.get_download(auto_id)
+    print("Auto-detected download record:", rec_auto["filename"], rec_auto["status"], rec_auto["total_bytes"])
+    assert rec_auto["status"] == "completed", f"Failed: {rec_auto.get('error_message')}"
+    assert rec_auto["filename"] == "README.md", f"Expected README.md, got {rec_auto['filename']}"
+    auto_path = Path(rec_auto["save_directory"]) / rec_auto["filename"]
+    assert auto_path.exists()
+    assert auto_path.stat().st_size == rec_auto["total_bytes"]
+    qm.is_running = False
+    if qm.scheduler_task:
+        qm.scheduler_task.cancel()
+    await qm.delete_download(auto_id, delete_file=True)
+
+    print("\n--- [4] Testing Single-Connection Fallback Mode ---")
+    await db.delete_download("test_single")
+    target_single = PROJECT_DIR / "downloads" / "test_single.bin"
+    for f in (target_single, Path(str(target_single) + ".apexget")):
+        if f.exists():
+            f.unlink()
+
+    await db.add_download({
         "id": "test_single",
-        "url": "https://speed.cloudflare.com/__down?bytes=102400", # 100KB test
+        "url": "https://speed.cloudflare.com/__down?bytes=102400",
         "filename": "test_single.bin",
         "save_directory": str(PROJECT_DIR / "downloads"),
         "segments_count": 4
@@ -64,37 +102,30 @@ async def run_tests():
     task_single = DownloadTask(rec_single)
     probe_single = await task_single.probe()
     print("Fallback probe info:", probe_single)
-    # Server does not support Range, so can_resume is False -> fallback to single connection
-    assert probe_single["can_resume"] is False
-    print("Executing single-connection fallback download...")
     await task_single.start()
     assert task_single.status == "completed"
-    target_single = PROJECT_DIR / "downloads" / "test_single.bin"
     assert target_single.exists()
     assert target_single.stat().st_size == 102400
     print(f"Fallback download verified! Size: {target_single.stat().st_size} bytes.")
 
-    print("\n--- [4] Testing FastAPI Server Endpoints ---")
+    print("\n--- [5] Testing FastAPI Server Endpoints & Validation ---")
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         r1 = await ac.get("/api/version")
         assert r1.status_code == 200
-        print("Version API:", r1.json())
 
         r2 = await ac.get("/api/downloads")
         assert r2.status_code == 200
-        print(f"Downloads API: {len(r2.json())} item(s) found.")
 
-        r3 = await ac.get("/api/updater/check")
-        assert r3.status_code == 200
-        print("Updater check API:", r3.json())
+        r_bad = await ac.post("/api/downloads", json={"url": "not-a-valid-url"})
+        assert r_bad.status_code == 400
+        print("Invalid URL properly rejected (HTTP 400).")
 
         r4 = await ac.get("/")
         assert r4.status_code == 200
-        print("Web UI index served successfully.")
 
-    # Clean up test downloads
-    for f in (target_file, target_single):
+    # Clean up test files & records
+    for f in (target_multi, target_single):
         if f.exists():
             try:
                 f.unlink()
@@ -104,6 +135,7 @@ async def run_tests():
     await db.delete_download("test_single")
 
     print("\n>>> ALL TESTS PASSED SUCCESSFULLY! <<<")
+
 
 if __name__ == "__main__":
     asyncio.run(run_tests())

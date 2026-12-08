@@ -7,6 +7,16 @@ let ws = null;
 let probeResultData = null;
 
 // Helpers
+function escapeHtml(str) {
+  if (str === null || str === undefined) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return "0 B";
   const k = 1024;
@@ -39,6 +49,9 @@ function openModal(id) {
 }
 function closeModal(id) {
   document.getElementById(id).classList.remove("open");
+  if (id === "modalDetail") {
+    currentDetailId = null;
+  }
 }
 
 // WebSocket setup with auto-fallback to HTTP polling
@@ -93,6 +106,7 @@ function handleWsMessage(msg) {
   if (msg.type === "progress") {
     const item = downloads.find((d) => d.id === msg.download_id);
     if (item) {
+      if (msg.filename) item.filename = msg.filename;
       item.downloaded_bytes = msg.downloaded_bytes;
       item.total_bytes = msg.total_bytes;
       item.speed_bps = msg.speed_bps;
@@ -109,11 +123,20 @@ function handleWsMessage(msg) {
     if (item) {
       item.progress_percent = msg.progress;
       item.speed_str = msg.speed_str;
+      if (msg.eta_str) item.eta_str = msg.eta_str;
+      if (msg.downloaded_bytes > 0) item.downloaded_bytes = msg.downloaded_bytes;
+      if (msg.total_bytes > 0) item.total_bytes = msg.total_bytes;
       item.status = msg.status;
       updateTableRow(item);
       updateCounts();
     }
-  } else if (msg.type === "completed" || msg.type === "paused" || msg.type === "item_added" || msg.type === "item_deleted") {
+  } else if (
+    msg.type === "completed" ||
+    msg.type === "paused" ||
+    msg.type === "error" ||
+    msg.type === "item_added" ||
+    msg.type === "item_deleted"
+  ) {
     loadDownloads();
   }
 }
@@ -134,7 +157,7 @@ function updateCounts() {
   document.getElementById("countAll").textContent = downloads.length;
   document.getElementById("countDownloading").textContent = downloads.filter((d) => d.status === "downloading").length;
   document.getElementById("countCompleted").textContent = downloads.filter((d) => d.status === "completed").length;
-  document.getElementById("countPaused").textContent = downloads.filter((d) => d.status === "paused" || d.status === "queued").length;
+  document.getElementById("countPaused").textContent = downloads.filter((d) => d.status === "paused" || d.status === "queued" || d.status === "error").length;
 
   const categories = ["Videos", "Music", "Programs", "Documents", "Compressed"];
   categories.forEach((cat) => {
@@ -153,7 +176,7 @@ function renderTable() {
     if (currentCategory === "all") return true;
     if (currentCategory === "downloading") return d.status === "downloading";
     if (currentCategory === "completed") return d.status === "completed";
-    if (currentCategory === "paused") return d.status === "paused" || d.status === "queued";
+    if (currentCategory === "paused") return d.status === "paused" || d.status === "queued" || d.status === "error";
     return d.category === currentCategory;
   });
 
@@ -196,14 +219,16 @@ function getRowHTML(d, rowNum) {
   }
 
   const speedText = d.speed_str ? d.speed_str : formatSpeed(d.speed_bps);
-  const etaText = formatETA(d.downloaded_bytes, d.total_bytes, d.speed_bps);
+  const etaText = d.eta_str && d.eta_str !== "-" ? d.eta_str : formatETA(d.downloaded_bytes, d.total_bytes, d.speed_bps);
+  const safeFilename = escapeHtml(d.filename);
+  const safeError = escapeHtml(d.error_message || "");
 
   return `
     <td>${rowNum}</td>
     <td>
-      <div class="file-name-cell" title="${d.filename}">
+      <div class="file-name-cell" title="${safeFilename}">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-        <span>${d.filename}</span>
+        <span>${safeFilename}</span>
       </div>
     </td>
     <td>${formatBytes(d.total_bytes || d.downloaded_bytes)}</td>
@@ -213,15 +238,16 @@ function getRowHTML(d, rowNum) {
           <div class="progress-bar-fill ${d.status}" style="width: ${percent}%;"></div>
         </div>
         <div class="progress-text">
-          <span class="badge-status ${d.status}">${d.status}</span>
-          <span>${percent}%</span>
+          <span class="badge-status ${d.status}" title="${safeError}">${d.status}</span>
+          <span>${Math.floor(percent)}%</span>
         </div>
+        ${d.status === "error" && safeError ? `<div style="font-size: 0.68rem; color: var(--danger); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px;" title="${safeError}">${safeError}</div>` : ""}
       </div>
     </td>
     <td>${d.status === "downloading" ? speedText : "-"}</td>
     <td>${d.status === "downloading" ? etaText : "-"}</td>
-    <td><span style="background: rgba(51,65,85,0.4); padding: 2px 6px; border-radius: 4px; font-size: 0.72rem;">${d.category}</span></td>
-    <td style="color: var(--text-muted); font-size: 0.75rem;">${d.created_at || "-"}</td>
+    <td><span style="background: rgba(51,65,85,0.4); padding: 2px 6px; border-radius: 4px; font-size: 0.72rem;">${escapeHtml(d.category)}</span></td>
+    <td style="color: var(--text-muted); font-size: 0.75rem;">${escapeHtml(d.created_at || "-")}</td>
     <td>
       <div class="row-actions">
         ${
@@ -229,7 +255,11 @@ function getRowHTML(d, rowNum) {
             ? `<button class="btn-icon" title="Jeda" onclick="actionPause('${d.id}')">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
               </button>`
-            : `<button class="btn-icon" title="Lanjutkan" onclick="actionResume('${d.id}')">
+            : d.status === "completed"
+            ? `<button class="btn-icon" title="Buka Folder" onclick="actionOpenFolder('${d.id}')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+              </button>`
+            : `<button class="btn-icon" title="Lanjutkan / Coba Lagi" onclick="actionResume('${d.id}')">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
               </button>`
         }
@@ -261,6 +291,13 @@ async function actionResume(id) {
   await fetch(`/api/downloads/${id}/resume`, { method: "POST" });
   loadDownloads();
 }
+async function actionOpenFolder(id) {
+  const res = await fetch(`/api/downloads/${id}/open-folder`, { method: "POST" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    alert(data.message || "Folder unduhan tidak ditemukan.");
+  }
+}
 async function actionDelete(id) {
   if (confirm("Hapus unduhan ini dari daftar?")) {
     await fetch(`/api/downloads/${id}/delete`, { method: "POST" });
@@ -275,10 +312,25 @@ async function openDetailModal(id) {
   if (!item) return;
 
   document.getElementById("detailFilename").textContent = item.filename;
-  document.getElementById("detailSize").textContent = formatBytes(item.total_bytes);
-  document.getElementById("detailSpeed").textContent = formatSpeed(item.speed_bps);
+  document.getElementById("detailSize").textContent = formatBytes(item.total_bytes || item.downloaded_bytes);
+  document.getElementById("detailSpeed").textContent = item.speed_str ? item.speed_str : formatSpeed(item.speed_bps);
 
   openModal("modalDetail");
+
+  try {
+    const res = await fetch(`/api/downloads/${id}/segments`);
+    if (res.ok) {
+      const segData = await res.json();
+      item.segments = segData.segments || item.segments || [];
+      if (segData.speed_history && segData.speed_history.length > 0) {
+        item.speed_history = segData.speed_history;
+      }
+      if (segData.speed_bps !== undefined) {
+        item.speed_bps = segData.speed_bps;
+      }
+    }
+  } catch (e) {}
+
   updateDetailModal(item);
 }
 
@@ -377,7 +429,18 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Top Toolbar Buttons
-  document.getElementById("btnOpenAddModal").onclick = () => openModal("modalAdd");
+  document.getElementById("btnOpenAddModal").onclick = async () => {
+    try {
+      const res = await fetch("/api/settings");
+      if (res.ok) {
+        const cfg = await res.json();
+        if (cfg.default_segments) {
+          document.getElementById("inputSegments").value = cfg.default_segments;
+        }
+      }
+    } catch (e) {}
+    openModal("modalAdd");
+  };
 
   document.getElementById("btnResumeSelected").onclick = () => {
     if (selectedDownloadId) actionResume(selectedDownloadId);
@@ -401,20 +464,39 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnSubmitAdd").onclick = async () => {
     const url = document.getElementById("inputUrl").value.trim();
     if (!url) return alert("Silakan masukkan URL unduhan.");
+    if (!/^https?:\/\//i.test(url)) {
+      return alert("URL tidak valid. Harus diawali dengan http:// atau https://");
+    }
     const filename = document.getElementById("inputFilename").value.trim() || null;
     const segments = parseInt(document.getElementById("inputSegments").value) || 8;
     const autoStart = document.getElementById("checkAutoStart").checked;
 
-    await fetch("/api/downloads", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, filename, segments, auto_start: autoStart })
-    });
+    const btn = document.getElementById("btnSubmitAdd");
+    btn.disabled = true;
+    btn.textContent = "Memulai...";
 
-    closeModal("modalAdd");
-    document.getElementById("inputUrl").value = "";
-    document.getElementById("inputFilename").value = "";
-    loadDownloads();
+    try {
+      const res = await fetch("/api/downloads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, filename, segments, auto_start: autoStart })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert("Gagal menambahkan unduhan: " + (data.detail || res.statusText));
+        return;
+      }
+
+      closeModal("modalAdd");
+      document.getElementById("inputUrl").value = "";
+      document.getElementById("inputFilename").value = "";
+      loadDownloads();
+    } catch (e) {
+      alert("Gagal menghubungi server ApexGet: " + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Mulai Unduh";
+    }
   };
 
   // Media Grabber Modal
@@ -468,20 +550,33 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnDownloadMedia").onclick = async () => {
     if (!probeResultData) return;
     const format_id = document.getElementById("grabberSelectQuality").value;
-    await fetch("/api/media/download", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url: probeResultData.url,
-        format_id: format_id,
-        title: probeResultData.title
-      })
-    });
-    closeModal("modalGrabber");
-    document.getElementById("grabberUrl").value = "";
-    document.getElementById("grabberResult").style.display = "none";
-    document.getElementById("btnDownloadMedia").style.display = "none";
-    loadDownloads();
+    const btn = document.getElementById("btnDownloadMedia");
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/media/download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: probeResultData.url,
+          format_id: format_id,
+          title: probeResultData.title
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        alert("Gagal memulai unduhan media: " + (data.detail || "Terjadi kesalahan"));
+        return;
+      }
+      closeModal("modalGrabber");
+      document.getElementById("grabberUrl").value = "";
+      document.getElementById("grabberResult").style.display = "none";
+      document.getElementById("btnDownloadMedia").style.display = "none";
+      loadDownloads();
+    } catch (e) {
+      alert("Error: " + e.message);
+    } finally {
+      btn.disabled = false;
+    }
   };
 
   // Settings Modal

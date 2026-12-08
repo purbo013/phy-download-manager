@@ -14,87 +14,132 @@ function shouldIntercept(filename) {
   return MONITORED_EXTENSIONS.includes(ext);
 }
 
-// Download interception
-chrome.downloads.onCreated.addListener(async (downloadItem) => {
-  // Check user preference in storage
-  const settings = await chrome.storage.local.get({ enabled: true });
-  if (!settings.enabled) return;
-
-  const url = downloadItem.url || downloadItem.finalUrl;
+// Download interception (use onDeterminingFilename so Chrome has resolved the real filename)
+chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
+  const url = downloadItem.finalUrl || downloadItem.url;
   if (!url || url.startsWith("blob:") || url.startsWith("data:") || url.startsWith("chrome://")) {
+    suggest();
     return;
   }
 
   const filename = downloadItem.filename ? downloadItem.filename.split(/[\\/]/).pop() : "";
   if (!shouldIntercept(filename) && !shouldIntercept(url.split("?")[0])) {
+    suggest();
     return;
   }
 
-  // Probe if ApexGet is online
-  try {
-    const health = await fetch(`${APEX_API}/api/version`, { method: "GET" });
-    if (!health.ok) return;
-
-    // ApexGet is running! Cancel standard browser download
-    chrome.downloads.cancel(downloadItem.id, () => {
-      chrome.downloads.erase({ id: downloadItem.id });
-    });
-
-    // Extract cookies for this URL
-    let cookieString = "";
+  (async () => {
     try {
-      const cookies = await chrome.cookies.getAll({ url: url });
-      cookieString = cookies.map(c => `${c.name}=${c.value}`).join("; ");
-    } catch (e) {
-      console.warn("Could not retrieve cookies", e);
+      const settings = await chrome.storage.local.get({ enabled: true });
+      if (!settings.enabled) {
+        suggest();
+        return;
+      }
+
+      const health = await fetch(`${APEX_API}/api/version`, { method: "GET" });
+      if (!health.ok) {
+        suggest();
+        return;
+      }
+
+      // ApexGet is running! Cancel standard browser download
+      chrome.downloads.cancel(downloadItem.id, () => {
+        chrome.downloads.erase({ id: downloadItem.id });
+      });
+
+      let cookieString = "";
+      try {
+        const cookies = await chrome.cookies.getAll({ url: url });
+        cookieString = cookies.map(c => `${c.name}=${c.value}`).join("; ");
+      } catch (e) {
+        console.warn("Could not retrieve cookies", e);
+      }
+
+      await fetch(`${APEX_API}/add-download`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: url,
+          filename: filename || null,
+          cookies: cookieString,
+          userAgent: navigator.userAgent,
+          referrer: downloadItem.referrer || ""
+        })
+      });
+    } catch (err) {
+      console.log("ApexGet desktop engine is offline, skipping interception.");
+      suggest();
     }
+  })();
 
-    // Send to ApexGet desktop application
-    await fetch(`${APEX_API}/add-download`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url: url,
-        filename: filename || null,
-        cookies: cookieString,
-        userAgent: navigator.userAgent,
-        referrer: downloadItem.referrer || ""
-      })
-    });
-
-  } catch (err) {
-    // Desktop engine is not running, let browser handle normally
-    console.log("ApexGet desktop engine is offline, skipping interception.");
-  }
+  return true;
 });
+
+// Export browser cookies in Netscape format for yt-dlp (fixes Instagram/TikTok/Facebook login-gated media)
+async function getNetscapeCookies(url) {
+  try {
+    const u = new URL(url);
+    const parts = u.hostname.split(".");
+    const baseDomain = parts.length >= 2 ? parts.slice(-2).join(".") : u.hostname;
+    const cookies = await chrome.cookies.getAll({ domain: baseDomain });
+    if (!cookies || cookies.length === 0) return "";
+    const lines = ["# Netscape HTTP Cookie File"];
+    for (const c of cookies) {
+      const domain = c.domain.startsWith(".") ? c.domain : (c.hostOnly ? c.domain : "." + c.domain);
+      const includeSub = domain.startsWith(".") ? "TRUE" : "FALSE";
+      const path = c.path || "/";
+      const secure = c.secure ? "TRUE" : "FALSE";
+      const expiry = c.expirationDate ? Math.floor(c.expirationDate) : 0;
+      lines.push(`${domain}\t${includeSub}\t${path}\t${secure}\t${expiry}\t${c.name}\t${c.value}`);
+    }
+    return lines.join("\n") + "\n";
+  } catch (e) {
+    return "";
+  }
+}
 
 // Listener from content.js or popup
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "PROBE_MEDIA") {
-    fetch(`${APEX_API}/api/media/probe`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: message.url })
-    })
-      .then(res => res.json())
-      .then(data => sendResponse({ success: true, data }))
-      .catch(err => sendResponse({ success: false, error: err.message }));
+    getNetscapeCookies(message.url).then(cookiesTxt =>
+      fetch(`${APEX_API}/api/media/probe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: message.url, cookies_txt: cookiesTxt })
+      })
+    )
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return sendResponse({ success: false, error: data.detail || `HTTP ${res.status}` });
+        }
+        sendResponse({ success: true, data });
+      })
+      .catch(err => sendResponse({ success: false, offline: true, error: err.message }));
     return true;
   }
 
   if (message.type === "GRAB_MEDIA") {
-    fetch(`${APEX_API}/api/media/download`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url: message.url,
-        format_id: message.format_id || "bestvideo+bestaudio/b/best",
-        title: message.title || "Web Video"
+    getNetscapeCookies(message.url).then(cookiesTxt =>
+      fetch(`${APEX_API}/api/media/download`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: message.url,
+          format_id: message.format_id || "bestvideo+bestaudio/b/best",
+          title: message.title || "Web Video",
+          cookies_txt: cookiesTxt
+        })
       })
-    })
-      .then(res => res.json())
-      .then(data => sendResponse({ success: true, data }))
-      .catch(err => sendResponse({ success: false, error: err.message }));
+    )
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return sendResponse({ success: false, error: data.detail || `HTTP ${res.status}` });
+        }
+        sendResponse({ success: true, data });
+      })
+      .catch(err => sendResponse({ success: false, offline: true, error: err.message }));
     return true;
   }
 
@@ -113,6 +158,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     fetch(`${APEX_API}/api/downloads/${message.download_id}/open-folder`, { method: "POST" })
       .then(res => res.json())
       .then(data => sendResponse(data))
+      .catch(err => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  if (message.type === "PAUSE_DOWNLOAD") {
+    fetch(`${APEX_API}/api/downloads/${message.download_id}/pause`, { method: "POST" })
+      .then(res => res.json())
+      .then(data => sendResponse({ success: true, data }))
+      .catch(err => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  if (message.type === "RESUME_DOWNLOAD") {
+    fetch(`${APEX_API}/api/downloads/${message.download_id}/resume`, { method: "POST" })
+      .then(res => res.json())
+      .then(data => sendResponse({ success: true, data }))
+      .catch(err => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  if (message.type === "STOP_DOWNLOAD") {
+    fetch(`${APEX_API}/api/downloads/${message.download_id}/delete?delete_file=true`, { method: "POST" })
+      .then(res => res.json())
+      .then(data => sendResponse({ success: true, data }))
       .catch(err => sendResponse({ success: false, error: err.message }));
     return true;
   }
