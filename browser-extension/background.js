@@ -194,6 +194,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "OPEN_FILE") {
+    fetch(`${APEX_API}/api/downloads/${message.download_id}/open-file`, { method: "POST" })
+      .then(res => res.json())
+      .then(data => sendResponse(data))
+      .catch(err => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
   if (message.type === "OPEN_FOLDER") {
     fetch(`${APEX_API}/api/downloads/${message.download_id}/open-folder`, { method: "POST" })
       .then(res => res.json())

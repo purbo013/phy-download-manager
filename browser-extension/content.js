@@ -76,7 +76,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
     <div class="idm-popup-footer">
       <button class="idm-btn warning" id="idmBtnPause">Pause</button>
       <button class="idm-btn danger" id="idmBtnStop">Stop</button>
-      <button class="idm-btn" id="idmBtnOpenFolder" style="display: none;">Buka Folder</button>
+      <button class="idm-btn" id="idmBtnPlayFile" style="display: none;">Play</button>
       <button class="idm-btn primary" id="idmBtnClosePopup">Tutup</button>
     </div>
   `;
@@ -110,7 +110,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
   const btnCloseFooter = popup.querySelector("#idmBtnClosePopup");
   const btnPause = popup.querySelector("#idmBtnPause");
   const btnStop = popup.querySelector("#idmBtnStop");
-  const btnOpenFolder = popup.querySelector("#idmBtnOpenFolder");
+  const btnPlayFile = popup.querySelector("#idmBtnPlayFile");
 
   function closePopup() {
     if (popupInterval) clearInterval(popupInterval);
@@ -178,10 +178,10 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
     });
   };
 
-  btnOpenFolder.onclick = (e) => {
+  btnPlayFile.onclick = (e) => {
     e.stopPropagation();
     try {
-      chrome.runtime.sendMessage({ type: "OPEN_FOLDER", download_id: downloadId });
+      chrome.runtime.sendMessage({ type: "OPEN_FILE", download_id: downloadId });
     } catch (err) {}
   };
 
@@ -248,7 +248,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
           }
           if (btnPause) btnPause.style.display = "none";
           if (btnStop) btnStop.style.display = "none";
-          if (btnOpenFolder) btnOpenFolder.style.display = "inline-block";
+          if (btnPlayFile) btnPlayFile.style.display = "inline-block";
           clearInterval(popupInterval);
         } else if (item.status === "paused") {
           isPaused = true;

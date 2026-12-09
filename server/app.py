@@ -195,6 +195,18 @@ async def delete_download(download_id: str, delete_file: bool = False):
     return {"success": True}
 
 
+@app.post("/api/downloads/{download_id}/open-file")
+async def open_download_file(download_id: str):
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+    file_path = os.path.normpath(os.path.join(rec["save_directory"], rec["filename"]))
+    if os.path.exists(file_path):
+        os.startfile(file_path)
+        return {"success": True}
+    return {"success": False, "message": "File tidak ditemukan"}
+
+
 @app.post("/api/downloads/{download_id}/open-folder")
 async def open_download_folder(download_id: str):
     rec = await db.get_download(download_id)
