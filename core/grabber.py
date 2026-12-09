@@ -68,7 +68,7 @@ class MediaGrabber:
         self.paused_ids: Set[str] = set()
         self.stream_cookies: Dict[str, str] = {}
 
-    async def get_media_info(self, url: str, cookies_txt: str = "") -> Dict[str, Any]:
+    async def get_media_info(self, url: str, cookies_txt: str = "", user_agent: str = "") -> Dict[str, Any]:
         """Uses yt-dlp to extract video metadata and available qualities."""
         if not shutil.which("yt-dlp"):
             return {"success": False, "error": "yt-dlp tidak ditemukan di PATH sistem."}
@@ -79,6 +79,8 @@ class MediaGrabber:
             "--no-warnings",
             "--no-playlist",
         ]
+        if user_agent:
+            cmd.extend(["--user-agent", user_agent])
         if cookie_file:
             cmd.extend(["--cookies", cookie_file])
         cmd.append(url)
@@ -214,7 +216,7 @@ class MediaGrabber:
             self.active_streams[download_id]["status"] = "paused"
         await db.update_download(download_id, {"status": "paused"})
 
-    async def download_stream(self, download_id: str, url: str, format_id: str, filename: str, save_dir: str, cookies_txt: str = ""):
+    async def download_stream(self, download_id: str, url: str, format_id: str, filename: str, save_dir: str, cookies_txt: str = "", user_agent: str = ""):
         """Downloads stream via yt-dlp + ffmpeg with sanitization and real-time progress."""
         self.paused_ids.discard(download_id)
 
@@ -247,6 +249,8 @@ class MediaGrabber:
             "-f", safe_format,
             "-o", out_template,
         ]
+        if user_agent:
+            cmd.extend(["--user-agent", user_agent])
         if cookie_file:
             cmd.extend(["--cookies", cookie_file])
 

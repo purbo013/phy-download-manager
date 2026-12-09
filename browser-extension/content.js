@@ -370,13 +370,22 @@ function createIDMPanel() {
         e.preventDefault();
         menu.classList.remove("show");
 
+        const msgPayload = opt.direct_url
+          ? {
+              type: "DIRECT_VIDEO_DOWNLOAD",
+              url: opt.direct_url,
+              filename: (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4",
+              referrer: window.location.href
+            }
+          : {
+              type: "GRAB_MEDIA",
+              url: targetUrl,
+              title: title || document.title || "Video",
+              format_id: opt.format_id
+            };
+
         try {
-          chrome.runtime.sendMessage({
-            type: "GRAB_MEDIA",
-            url: targetUrl,
-            title: title || document.title || "Video",
-            format_id: opt.format_id
-          }, (resp) => {
+          chrome.runtime.sendMessage(msgPayload, (resp) => {
             if (resp && resp.success && resp.data && resp.data.download_id) {
               showDownloadProgressPopup(resp.data.download_id, title || document.title, opt.label);
             } else if (resp && resp.offline) {
@@ -412,6 +421,20 @@ function createIDMPanel() {
           cachedProbeResults[targetUrl] = resp.data;
           populateOptions(resp.data.options, resp.data.title, targetUrl);
         } else {
+          // If the <video> element itself has a direct https:// src, offer it as fallback!
+          const directSrc = currentVideoEl && (currentVideoEl.currentSrc || currentVideoEl.src);
+          if (directSrc && /^https?:\/\//i.test(directSrc)) {
+            const directOpts = [{
+              label: "Video Langsung (Direct MP4)",
+              height: "MP4",
+              format_id: "direct",
+              direct_url: directSrc,
+              type: "video"
+            }];
+            populateOptions(directOpts, document.title || "Video", targetUrl);
+            return;
+          }
+
           const reason = (resp && resp.offline)
             ? "ApexGet Desktop tidak aktif (jalankan Run.bat)"
             : ((resp && resp.data && resp.data.error) || (resp && resp.error) || "Gagal memuat resolusi yang tersedia");

@@ -81,15 +81,23 @@ async function getNetscapeCookies(url) {
     const u = new URL(url);
     const parts = u.hostname.split(".");
     const baseDomain = parts.length >= 2 ? parts.slice(-2).join(".") : u.hostname;
-    const cookies = await chrome.cookies.getAll({ domain: baseDomain });
-    if (!cookies || cookies.length === 0) return "";
+    const [byUrl, byDomain] = await Promise.all([
+      chrome.cookies.getAll({ url }).catch(() => []),
+      chrome.cookies.getAll({ domain: baseDomain }).catch(() => [])
+    ]);
+    const merged = new Map();
+    for (const c of [...byUrl, ...byDomain]) {
+      merged.set(`${c.domain}|${c.path}|${c.name}`, c);
+    }
+    if (merged.size === 0) return "";
+    const defaultExpiry = Math.floor(Date.now() / 1000) + 86400 * 30;
     const lines = ["# Netscape HTTP Cookie File"];
-    for (const c of cookies) {
+    for (const c of merged.values()) {
       const domain = c.domain.startsWith(".") ? c.domain : (c.hostOnly ? c.domain : "." + c.domain);
       const includeSub = domain.startsWith(".") ? "TRUE" : "FALSE";
       const path = c.path || "/";
       const secure = c.secure ? "TRUE" : "FALSE";
-      const expiry = c.expirationDate ? Math.floor(c.expirationDate) : 0;
+      const expiry = c.expirationDate ? Math.floor(c.expirationDate) : defaultExpiry;
       lines.push(`${domain}\t${includeSub}\t${path}\t${secure}\t${expiry}\t${c.name}\t${c.value}`);
     }
     return lines.join("\n") + "\n";
@@ -105,7 +113,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       fetch(`${APEX_API}/api/media/probe`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: message.url, cookies_txt: cookiesTxt })
+        body: JSON.stringify({
+          url: message.url,
+          cookies_txt: cookiesTxt,
+          user_agent: navigator.userAgent
+        })
       })
     )
       .then(async res => {
@@ -128,10 +140,38 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           url: message.url,
           format_id: message.format_id || "bestvideo+bestaudio/b/best",
           title: message.title || "Web Video",
-          cookies_txt: cookiesTxt
+          cookies_txt: cookiesTxt,
+          user_agent: navigator.userAgent
         })
       })
     )
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return sendResponse({ success: false, error: data.detail || `HTTP ${res.status}` });
+        }
+        sendResponse({ success: true, data });
+      })
+      .catch(err => sendResponse({ success: false, offline: true, error: err.message }));
+    return true;
+  }
+
+  if (message.type === "DIRECT_VIDEO_DOWNLOAD") {
+    chrome.cookies.getAll({ url: message.url }).then(cookies => {
+      const cookieStr = (cookies || []).map(c => `${c.name}=${c.value}`).join("; ");
+      return fetch(`${APEX_API}/api/downloads`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: message.url,
+          filename: message.filename || null,
+          cookies: cookieStr,
+          user_agent: navigator.userAgent,
+          referrer: message.referrer || "",
+          auto_start: true
+        })
+      });
+    })
       .then(async res => {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
