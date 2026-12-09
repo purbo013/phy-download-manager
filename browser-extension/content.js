@@ -281,30 +281,59 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
 }
 
 // ============================================
-// --- Floating IDM Grabber Panel Component ---
+// --- Floating IDM Grabber Panel Component (Multi-Video) ---
 // ============================================
-let floatingPanel = null;
-let currentVideoEl = null;
-let dismissedVideos = new WeakSet();
+const videoPanels = new Map(); // videoEl -> panelEl
+const dismissedVideos = new WeakSet();
 
 function resolveVideoUrl(videoEl) {
   const href = window.location.href;
   const host = window.location.hostname;
 
-  // On Instagram feed/profile, try to find the specific post/reel permalink around the video
+  if (!videoEl) return href;
+
+  // On Instagram feed/profile, find the specific post/reel permalink around this video
   if (host.includes("instagram.com") && !/\/(p|reel|reels|tv)\//.test(window.location.pathname)) {
-    const container = videoEl ? (videoEl.closest("article") || videoEl.closest("div[role='presentation']") || videoEl.parentElement) : null;
-    if (container) {
-      const link = container.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/tv/"]');
-      if (link && link.href) {
-        return link.href;
-      }
+    let el = videoEl.closest("article") || videoEl.closest("div[role='presentation']") || videoEl.parentElement;
+    for (let depth = 0; el && depth < 6; depth++) {
+      const link = el.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/tv/"]');
+      if (link && link.href) return link.href;
+      el = el.parentElement;
     }
   }
+
+  // On X / Twitter feed, find the specific tweet status link
+  if (host.includes("x.com") || host.includes("twitter.com")) {
+    const tweet = videoEl.closest("article[data-testid='tweet']");
+    if (tweet) {
+      const link = tweet.querySelector('a[href*="/status/"]');
+      if (link && link.href) return link.href;
+    }
+  }
+
+  // On TikTok feed/profile, find the specific video link
+  if (host.includes("tiktok.com") && !window.location.pathname.includes("/video/")) {
+    let el = videoEl.parentElement;
+    for (let depth = 0; el && depth < 6; depth++) {
+      const link = el.querySelector('a[href*="/video/"]');
+      if (link && link.href) return link.href;
+      el = el.parentElement;
+    }
+  }
+
   return href;
 }
 
-function createIDMPanel() {
+function closeAllQualityMenus(exceptPanel = null) {
+  for (const p of videoPanels.values()) {
+    if (p !== exceptPanel) {
+      const m = p.querySelector(".idm-quality-menu");
+      if (m) m.classList.remove("show");
+    }
+  }
+}
+
+function createIDMPanel(videoEl) {
   const panel = document.createElement("div");
   panel.className = "idm-video-panel";
   panel.style.display = "none";
@@ -404,7 +433,7 @@ function createIDMPanel() {
   }
 
   function fetchQualities() {
-    const targetUrl = resolveVideoUrl(currentVideoEl);
+    const targetUrl = resolveVideoUrl(videoEl);
     if (cachedProbeResults[targetUrl]) {
       populateOptions(cachedProbeResults[targetUrl].options, cachedProbeResults[targetUrl].title, targetUrl);
       return;
@@ -421,8 +450,8 @@ function createIDMPanel() {
           cachedProbeResults[targetUrl] = resp.data;
           populateOptions(resp.data.options, resp.data.title, targetUrl);
         } else {
-          // If the <video> element itself has a direct https:// src, offer it as fallback!
-          const directSrc = currentVideoEl && (currentVideoEl.currentSrc || currentVideoEl.src);
+          // If this <video> element has a direct https:// src, offer it as fallback
+          const directSrc = videoEl && (videoEl.currentSrc || videoEl.src);
           if (directSrc && /^https?:\/\//i.test(directSrc)) {
             const directOpts = [{
               label: "Video Langsung (Direct MP4)",
@@ -467,6 +496,7 @@ function createIDMPanel() {
     e.preventDefault();
     const isShowing = menu.classList.contains("show");
     if (!isShowing) {
+      closeAllQualityMenus(panel);
       menu.classList.add("show");
       fetchQualities();
     } else {
@@ -481,14 +511,12 @@ function createIDMPanel() {
     }
   });
 
-  // Close button hides panel for current video
+  // Close button hides panel for this specific video
   btnClose.onclick = (e) => {
     e.stopPropagation();
     e.preventDefault();
     menu.classList.remove("show");
-    if (currentVideoEl) {
-      dismissedVideos.add(currentVideoEl);
-    }
+    dismissedVideos.add(videoEl);
     panel.style.display = "none";
   };
 
@@ -502,75 +530,69 @@ function createIDMPanel() {
   return panel;
 }
 
-function getBestVisibleVideo() {
-  const videos = Array.from(document.querySelectorAll("video"));
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  let best = null;
-  let bestScore = 0;
+function isVideoVisible(v, vw, vh) {
+  if (dismissedVideos.has(v)) return false;
+  const rect = v.getBoundingClientRect();
+  if (rect.width < 160 || rect.height < 100) return false;
 
-  for (const v of videos) {
-    if (dismissedVideos.has(v)) continue;
-    const rect = v.getBoundingClientRect();
-    if (rect.width < 180 || rect.height < 120) continue;
-
-    // Calculate visible intersection area with viewport
-    const visW = Math.max(0, Math.min(rect.right, vw) - Math.max(rect.left, 0));
-    const visH = Math.max(0, Math.min(rect.bottom, vh) - Math.max(rect.top, 0));
-    const visArea = visW * visH;
-    if (visArea < 180 * 120 * 0.25) continue;
-
-    // Prefer playing videos over paused ones
-    const playingBoost = (!v.paused && !v.ended && v.readyState >= 2) ? 2.0 : 1.0;
-    const score = visArea * playingBoost;
-    if (score > bestScore) {
-      bestScore = score;
-      best = v;
-    }
-  }
-  return best;
+  const visW = Math.max(0, Math.min(rect.right, vw) - Math.max(rect.left, 0));
+  const visH = Math.max(0, Math.min(rect.bottom, vh) - Math.max(rect.top, 0));
+  const visArea = visW * visH;
+  const totalArea = rect.width * rect.height;
+  return visArea >= Math.min(160 * 100 * 0.25, totalArea * 0.2);
 }
 
-function positionFloatingPanel() {
-  // Remove any legacy inline panels
+function positionFloatingPanels() {
+  // Remove any legacy badges
   document.querySelectorAll(".apexget-video-badge").forEach(el => el.remove());
 
   const mountRoot = document.fullscreenElement || document.body;
   if (!mountRoot) return;
 
-  if (!floatingPanel) {
-    floatingPanel = createIDMPanel();
-  }
-  if (floatingPanel.parentElement !== mountRoot) {
-    mountRoot.appendChild(floatingPanel);
-  }
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const videos = Array.from(document.querySelectorAll("video"));
+  const activeSet = new Set();
 
-  const menu = floatingPanel.querySelector(".idm-quality-menu");
-  const isMenuOpen = menu && menu.classList.contains("show");
+  for (const v of videos) {
+    let panel = videoPanels.get(v);
+    const menu = panel ? panel.querySelector(".idm-quality-menu") : null;
+    const isMenuOpen = menu && menu.classList.contains("show");
 
-  // Keep tracking current video while dropdown menu is open
-  let targetVideo = isMenuOpen && currentVideoEl && document.contains(currentVideoEl)
-    ? currentVideoEl
-    : getBestVisibleVideo();
-
-  if (!targetVideo) {
-    if (!isMenuOpen) {
-      floatingPanel.style.display = "none";
-      currentVideoEl = null;
+    if (!isMenuOpen && !isVideoVisible(v, vw, vh)) {
+      if (panel) panel.style.display = "none";
+      continue;
     }
-    return;
+
+    activeSet.add(v);
+    if (!panel) {
+      panel = createIDMPanel(v);
+      videoPanels.set(v, panel);
+    }
+    if (panel.parentElement !== mountRoot) {
+      mountRoot.appendChild(panel);
+    }
+
+    const rect = v.getBoundingClientRect();
+    panel.style.display = "inline-flex";
+
+    const panelW = panel.offsetWidth || 185;
+    const top = Math.max(8, Math.min(vh - 40, rect.top + 10));
+    const left = Math.max(8, Math.min(vw - panelW - 8, rect.right - panelW - 10));
+
+    panel.style.top = `${Math.round(top)}px`;
+    panel.style.left = `${Math.round(left)}px`;
   }
 
-  currentVideoEl = targetVideo;
-  const rect = targetVideo.getBoundingClientRect();
-  floatingPanel.style.display = "inline-flex";
-
-  const panelW = floatingPanel.offsetWidth || 185;
-  const top = Math.max(8, Math.min(window.innerHeight - 40, rect.top + 12));
-  const left = Math.max(8, Math.min(window.innerWidth - panelW - 8, rect.right - panelW - 12));
-
-  floatingPanel.style.top = `${Math.round(top)}px`;
-  floatingPanel.style.left = `${Math.round(left)}px`;
+  // Clean up panels for videos removed from DOM or no longer visible
+  for (const [v, panel] of videoPanels.entries()) {
+    if (!document.contains(v)) {
+      panel.remove();
+      videoPanels.delete(v);
+    } else if (!activeSet.has(v)) {
+      panel.style.display = "none";
+    }
+  }
 }
 
 // Re-position on scroll, resize, fullscreen change, and DOM updates
@@ -580,7 +602,7 @@ function scheduleReposition() {
   repositionScheduled = true;
   requestAnimationFrame(() => {
     repositionScheduled = false;
-    positionFloatingPanel();
+    positionFloatingPanels();
   });
 }
 
@@ -592,6 +614,6 @@ window.addEventListener("yt-navigate-finish", () => setTimeout(scheduleRepositio
 const observer = new MutationObserver(scheduleReposition);
 observer.observe(document.body, { childList: true, subtree: true });
 
-// Periodic lightweight check for video play/layout shifts (e.g. Instagram Reels / YouTube SPA)
-setInterval(positionFloatingPanel, 600);
-positionFloatingPanel();
+// Periodic lightweight check for video layout shifts
+setInterval(positionFloatingPanels, 600);
+positionFloatingPanels();
