@@ -404,14 +404,14 @@ function createIDMPanel(videoEl) {
               type: "DIRECT_VIDEO_DOWNLOAD",
               url: opt.direct_url,
               filename: (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4",
-              referrer: window.location.href
+              referrer: opt.referer || window.location.href
             }
           : {
               type: "GRAB_MEDIA",
               url: opt.stream_url || targetUrl,
               title: title || document.title || "Video",
               format_id: opt.format_id,
-              referer: window.location.href
+              referer: opt.referer || window.location.href
             };
 
         try {
@@ -474,25 +474,38 @@ function createIDMPanel(videoEl) {
       }
 
       if (combined.length > 0) {
-        const opts = combined.slice(0, 5).map((m, idx) => {
+        const formatSize = (b) => {
+          if (!b || b <= 0) return "";
+          if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + " MB";
+          return Math.round(b / 1024) + " KB";
+        };
+        const opts = combined.slice(0, 8).map((m, idx) => {
           const isStream = m.kind && (m.kind.includes("HLS") || m.kind.includes("DASH"));
+          const resPart = m.resolution ? m.resolution : "";
+          const ratePart = m.bitrateKbps ? `${m.bitrateKbps} kbps` : formatSize(m.sizeBytes);
+          const meta = [resPart, ratePart].filter(Boolean).join(" • ");
+          const badge = resPart ? resPart.split("x")[1] + "p" : (isStream ? (m.kind.includes("HLS") ? "HLS" : "DASH") : "MP4");
+
           return isStream
             ? {
-                label: `Stream Terdeteksi #${idx + 1} (${m.kind})`,
-                height: m.kind.includes("HLS") ? "HLS" : "DASH",
+                label: meta ? `${meta} (${m.kind})` : `Stream #${idx + 1} (${m.kind})`,
+                height: badge,
                 format_id: "bestvideo+bestaudio/b/best",
                 stream_url: m.url,
+                referer: m.referer || window.location.href,
                 type: "video"
               }
             : {
-                label: `Video Terdeteksi #${idx + 1} (Direct MP4)`,
-                height: "MP4",
+                label: meta ? `MP4 (${meta})` : `Video #${idx + 1} (Direct MP4)`,
+                height: badge,
                 format_id: "direct",
                 direct_url: m.url,
+                referer: m.referer || window.location.href,
                 type: "video"
               };
         });
-        populateOptions(opts, document.title || "Video", combined[0].url);
+        const bestTitle = (combined[0] && combined[0].title) || document.title || "Video";
+        populateOptions(opts, bestTitle, combined[0].url);
         return;
       }
 
