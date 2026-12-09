@@ -85,7 +85,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
   const tray = document.createElement("div");
   tray.id = "apexget-download-tray";
   tray.className = "idm-tray-pill";
-  tray.style.display = "none";
+  tray.style.setProperty("display", "none", "important");
   tray.title = "Klik untuk membuka kembali progres unduhan";
   tray.innerHTML = `
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" style="flex-shrink:0;">
@@ -211,9 +211,9 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
         const trayPct = document.getElementById("idmTrayPercent");
         const trayFill = document.getElementById("idmTrayBarFill");
 
-        if (fillEl) fillEl.style.width = pct + "%";
+        if (fillEl) fillEl.style.setProperty("width", pct + "%", "important");
         if (pctEl) pctEl.textContent = pct + "%";
-        if (trayFill) trayFill.style.width = pct + "%";
+        if (trayFill) trayFill.style.setProperty("width", pct + "%", "important");
         if (trayPct) trayPct.textContent = pct + "%";
 
         if (item.speed_str && speedEl) {
@@ -230,12 +230,12 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
 
         if (item.status === "completed") {
           if (fillEl) {
-            fillEl.style.width = "100%";
+            fillEl.style.setProperty("width", "100%", "important");
             fillEl.classList.remove("paused");
             fillEl.classList.add("completed");
           }
           if (trayFill) {
-            trayFill.style.width = "100%";
+            trayFill.style.setProperty("width", "100%", "important");
             trayFill.classList.remove("paused");
             trayFill.classList.add("completed");
           }
