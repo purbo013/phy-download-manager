@@ -408,9 +408,10 @@ function createIDMPanel(videoEl) {
             }
           : {
               type: "GRAB_MEDIA",
-              url: targetUrl,
+              url: opt.stream_url || targetUrl,
               title: title || document.title || "Video",
-              format_id: opt.format_id
+              format_id: opt.format_id,
+              referer: window.location.href
             };
 
         try {
@@ -432,6 +433,88 @@ function createIDMPanel(videoEl) {
     });
   }
 
+  function getDirectVideoUrls() {
+    const found = [];
+    const seen = new Set();
+    const add = (u, kind) => {
+      if (u && /^https?:\/\//i.test(u) && !seen.has(u)) {
+        seen.add(u);
+        found.push({ url: u, kind });
+      }
+    };
+    if (videoEl) {
+      add(videoEl.currentSrc, "MP4");
+      add(videoEl.src, "MP4");
+      videoEl.querySelectorAll("source").forEach(s => add(s.src, "MP4"));
+    }
+    try {
+      const entries = performance.getEntriesByType("resource") || [];
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const u = entries[i].name;
+        const clean = u.toLowerCase().split("?")[0];
+        if (clean.endsWith(".m3u8")) add(u, "HLS (.m3u8)");
+        else if (clean.endsWith(".mpd")) add(u, "DASH (.mpd)");
+        else if (clean.endsWith(".mp4") || clean.endsWith(".webm")) add(u, "MP4");
+      }
+    } catch (e) {}
+    return found;
+  }
+
+  function showSniffedFallback(reason) {
+    const localMedia = getDirectVideoUrls();
+    chrome.runtime.sendMessage({ type: "GET_SNIFFED_MEDIA" }, (sniffResp) => {
+      const tabMedia = (sniffResp && sniffResp.items) ? sniffResp.items : [];
+      const combined = [];
+      const seen = new Set();
+      for (const item of [...localMedia, ...tabMedia]) {
+        if (item.url && !seen.has(item.url)) {
+          seen.add(item.url);
+          combined.push(item);
+        }
+      }
+
+      if (combined.length > 0) {
+        const opts = combined.slice(0, 5).map((m, idx) => {
+          const isStream = m.kind && (m.kind.includes("HLS") || m.kind.includes("DASH"));
+          return isStream
+            ? {
+                label: `Stream Terdeteksi #${idx + 1} (${m.kind})`,
+                height: m.kind.includes("HLS") ? "HLS" : "DASH",
+                format_id: "bestvideo+bestaudio/b/best",
+                stream_url: m.url,
+                type: "video"
+              }
+            : {
+                label: `Video Terdeteksi #${idx + 1} (Direct MP4)`,
+                height: "MP4",
+                format_id: "direct",
+                direct_url: m.url,
+                type: "video"
+              };
+        });
+        populateOptions(opts, document.title || "Video", combined[0].url);
+        return;
+      }
+
+      const targetUrl = resolveVideoUrl(videoEl);
+      qualityList.innerHTML = `
+        <div class="idm-quality-loading" style="flex-direction: column; gap: 6px; padding: 10px; text-align: center; color: #dc2626;">
+          <span style="font-size: 11px; line-height: 1.3;">${reason}</span>
+          <button class="idm-btn-retry" style="padding: 4px 10px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; color: #1e293b; cursor: pointer;">Coba Lagi</button>
+        </div>
+      `;
+      const retryBtn = qualityList.querySelector(".idm-btn-retry");
+      if (retryBtn) {
+        retryBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          ev.preventDefault();
+          delete cachedProbeResults[targetUrl];
+          fetchQualities();
+        };
+      }
+    });
+  }
+
   function fetchQualities() {
     const targetUrl = resolveVideoUrl(videoEl);
     if (cachedProbeResults[targetUrl]) {
@@ -444,45 +527,17 @@ function createIDMPanel(videoEl) {
     try {
       chrome.runtime.sendMessage({
         type: "PROBE_MEDIA",
-        url: targetUrl
+        url: targetUrl,
+        referer: window.location.href
       }, (resp) => {
         if (resp && resp.success && resp.data && resp.data.success && Array.isArray(resp.data.options) && resp.data.options.length > 0) {
           cachedProbeResults[targetUrl] = resp.data;
           populateOptions(resp.data.options, resp.data.title, targetUrl);
         } else {
-          // If this <video> element has a direct https:// src, offer it as fallback
-          const directSrc = videoEl && (videoEl.currentSrc || videoEl.src);
-          if (directSrc && /^https?:\/\//i.test(directSrc)) {
-            const directOpts = [{
-              label: "Video Langsung (Direct MP4)",
-              height: "MP4",
-              format_id: "direct",
-              direct_url: directSrc,
-              type: "video"
-            }];
-            populateOptions(directOpts, document.title || "Video", targetUrl);
-            return;
-          }
-
           const reason = (resp && resp.offline)
             ? "ApexGet Desktop tidak aktif (jalankan Run.bat)"
             : ((resp && resp.data && resp.data.error) || (resp && resp.error) || "Gagal memuat resolusi yang tersedia");
-
-          qualityList.innerHTML = `
-            <div class="idm-quality-loading" style="flex-direction: column; gap: 6px; padding: 10px; text-align: center; color: #dc2626;">
-              <span style="font-size: 11px; line-height: 1.3;">${reason}</span>
-              <button class="idm-btn-retry" style="padding: 4px 10px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; color: #1e293b; cursor: pointer;">Coba Lagi</button>
-            </div>
-          `;
-          const retryBtn = qualityList.querySelector(".idm-btn-retry");
-          if (retryBtn) {
-            retryBtn.onclick = (ev) => {
-              ev.stopPropagation();
-              ev.preventDefault();
-              delete cachedProbeResults[targetUrl];
-              fetchQualities();
-            };
-          }
+          showSniffedFallback(reason);
         }
       });
     } catch (err) {

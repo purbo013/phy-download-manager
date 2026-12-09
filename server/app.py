@@ -106,6 +106,7 @@ class MediaProbeReq(BaseModel):
     url: str
     cookies_txt: Optional[str] = ""
     user_agent: Optional[str] = ""
+    referer: Optional[str] = ""
 
 
 class MediaDownloadReq(BaseModel):
@@ -115,6 +116,7 @@ class MediaDownloadReq(BaseModel):
     save_dir: Optional[str] = None
     cookies_txt: Optional[str] = ""
     user_agent: Optional[str] = ""
+    referer: Optional[str] = ""
 
 
 # --- API Endpoints ---
@@ -280,7 +282,8 @@ async def probe_media(req: MediaProbeReq):
     info = await queue_mgr.media_grabber.get_media_info(
         url,
         cookies_txt=req.cookies_txt or "",
-        user_agent=req.user_agent or ""
+        user_agent=req.user_agent or "",
+        referer=req.referer or ""
     )
     return info
 
@@ -332,7 +335,8 @@ async def download_media(req: MediaDownloadReq):
             filename=clean_title,
             save_dir=save_directory,
             cookies_txt=req.cookies_txt or "",
-            user_agent=req.user_agent or ""
+            user_agent=req.user_agent or "",
+            referer=req.referer or ""
         )
     )
     return {"success": True, "download_id": d_id}

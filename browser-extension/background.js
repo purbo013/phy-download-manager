@@ -1,5 +1,72 @@
 const APEX_API = "http://127.0.0.1:9614";
 
+// Per-tab sniffed media URLs (m3u8, mpd, mp4, webm) just like IDM
+const tabSniffedMedia = new Map();
+
+function isSniffableMediaUrl(url, contentType = "") {
+  if (!url || !url.startsWith("http")) return false;
+  const lower = url.toLowerCase().split("?")[0];
+  const ct = (contentType || "").toLowerCase();
+
+  // Skip small HLS/DASH segments & analytics
+  if (lower.endsWith(".ts") || lower.endsWith(".m4s") || lower.endsWith(".key")) return false;
+  if (url.includes("bytestart=") || url.includes("byteend=")) return false;
+
+  if (lower.endsWith(".m3u8") || lower.endsWith(".mpd") || lower.endsWith(".mp4") || lower.endsWith(".webm") || lower.endsWith(".m4v")) {
+    return true;
+  }
+  if (
+    ct.includes("application/vnd.apple.mpegurl") ||
+    ct.includes("application/x-mpegurl") ||
+    ct.includes("application/dash+xml") ||
+    ct.startsWith("video/")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function recordSniffedMedia(tabId, url, contentType = "") {
+  if (tabId < 0) return;
+  let list = tabSniffedMedia.get(tabId);
+  if (!list) {
+    list = [];
+    tabSniffedMedia.set(tabId, list);
+  }
+  const existingIdx = list.findIndex(item => item.url === url);
+  if (existingIdx !== -1) list.splice(existingIdx, 1);
+
+  const lower = url.toLowerCase().split("?")[0];
+  const kind = lower.endsWith(".m3u8") || contentType.includes("mpegurl")
+    ? "HLS (.m3u8)"
+    : lower.endsWith(".mpd") || contentType.includes("dash+xml")
+    ? "DASH (.mpd)"
+    : "MP4";
+
+  list.unshift({ url, kind, ts: Date.now() });
+  if (list.length > 15) list.length = 15;
+}
+
+chrome.webRequest.onHeadersReceived.addListener(
+  (details) => {
+    if (details.tabId < 0) return;
+    let ct = "";
+    if (details.responseHeaders) {
+      const h = details.responseHeaders.find(hdr => hdr.name && hdr.name.toLowerCase() === "content-type");
+      if (h && h.value) ct = h.value;
+    }
+    if (isSniffableMediaUrl(details.url, ct)) {
+      recordSniffedMedia(details.tabId, details.url, ct);
+    }
+  },
+  { urls: ["<all_urls>"] },
+  ["responseHeaders"]
+);
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  tabSniffedMedia.delete(tabId);
+});
+
 const MONITORED_EXTENSIONS = [
   "zip", "rar", "7z", "iso", "tar", "gz", "exe", "msi", "apk", "dmg",
   "mp4", "mkv", "avi", "mov", "mp3", "flac", "wav", "pdf", "docx", "xlsx"
@@ -116,7 +183,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         body: JSON.stringify({
           url: message.url,
           cookies_txt: cookiesTxt,
-          user_agent: navigator.userAgent
+          user_agent: navigator.userAgent,
+          referer: message.referer || ""
         })
       })
     )
@@ -141,7 +209,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           format_id: message.format_id || "bestvideo+bestaudio/b/best",
           title: message.title || "Web Video",
           cookies_txt: cookiesTxt,
-          user_agent: navigator.userAgent
+          user_agent: navigator.userAgent,
+          referer: message.referer || ""
         })
       })
     )
@@ -154,6 +223,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       })
       .catch(err => sendResponse({ success: false, offline: true, error: err.message }));
     return true;
+  }
+
+  if (message.type === "GET_SNIFFED_MEDIA") {
+    const tabId = sender && sender.tab ? sender.tab.id : -1;
+    sendResponse({ success: true, items: tabSniffedMedia.get(tabId) || [] });
+    return false;
   }
 
   if (message.type === "DIRECT_VIDEO_DOWNLOAD") {
