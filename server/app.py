@@ -266,24 +266,18 @@ async def open_download_folder(download_id: str):
     save_dir = os.path.normpath(rec["save_directory"])
     file_path = os.path.normpath(os.path.join(save_dir, rec["filename"]))
 
-    si = subprocess.STARTUPINFO()
-    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    si.wShowWindow = 1  # SW_SHOWNORMAL
-
-    if os.path.exists(file_path):
-        subprocess.Popen(
-            ["explorer.exe", "/select,", file_path],
-            startupinfo=si,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
-        )
-        return {"success": True}
-    if os.path.exists(save_dir):
-        subprocess.Popen(
-            ["explorer.exe", save_dir],
-            startupinfo=si,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
-        )
-        return {"success": True}
+    if os.name == "nt":
+        import ctypes
+        if os.path.exists(file_path):
+            ctypes.windll.shell32.ShellExecuteW(None, "open", "explorer.exe", f'/select,"{file_path}"', None, 1)
+            return {"success": True}
+        if os.path.exists(save_dir):
+            ctypes.windll.shell32.ShellExecuteW(None, "open", save_dir, None, None, 1)
+            return {"success": True}
+    else:
+        if os.path.exists(save_dir):
+            subprocess.Popen(["xdg-open", save_dir])
+            return {"success": True}
     return {"success": False, "message": "Folder tidak ditemukan"}
 
 
