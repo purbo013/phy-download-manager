@@ -353,8 +353,8 @@ function resolveVideoUrl(videoEl) {
 
   // On TikTok feed/profile, find the specific video link
   if (host.includes("tiktok.com") && !window.location.pathname.includes("/video/")) {
-    let el = videoEl.parentElement;
-    for (let depth = 0; el && depth < 6; depth++) {
+    let el = videoEl.closest('[data-e2e="recommend-list-item-container"], [data-e2e="browse-video"], article') || videoEl.parentElement;
+    for (let depth = 0; el && depth < 10; depth++) {
       const link = el.querySelector('a[href*="/video/"]');
       if (link && link.href) return link.href;
       el = el.parentElement;
@@ -362,6 +362,32 @@ function resolveVideoUrl(videoEl) {
   }
 
   return href;
+}
+
+function resolveVideoTitle(videoEl) {
+  const host = window.location.hostname;
+  if (videoEl && host.includes("tiktok.com")) {
+    const card = videoEl.closest('[data-e2e="recommend-list-item-container"], [data-e2e="browse-video"], article') || videoEl.parentElement?.parentElement?.parentElement;
+    if (card) {
+      const authorEl = card.querySelector('[data-e2e="video-author-uniqueid"], [data-e2e="browse-username"], a[href^="/@"]');
+      const descEl = card.querySelector('[data-e2e="video-desc"], [data-e2e="browse-video-desc"]');
+      const author = authorEl ? authorEl.textContent.trim().replace(/^@/, "") : "";
+      const desc = descEl ? descEl.textContent.trim().slice(0, 60) : "";
+      if (author || desc) {
+        return [author ? `@${author}` : "", desc].filter(Boolean).join(" - ");
+      }
+    }
+  }
+  return document.title || "Video";
+}
+
+function isFeedWithoutPermalink(targetUrl) {
+  try {
+    const u = new URL(targetUrl);
+    if (u.hostname.includes("tiktok.com") && !u.pathname.includes("/video/")) return true;
+    if (u.hostname.includes("instagram.com") && !/\/(p|reel|reels|tv)\//.test(u.pathname)) return true;
+  } catch (e) {}
+  return false;
 }
 
 function closeAllQualityMenus(exceptPanel = null) {
@@ -514,15 +540,37 @@ function createIDMPanel(videoEl) {
   }
 
   function showSniffedFallback(reason) {
-    const localMedia = getDirectVideoUrls();
+    // 1. Always prioritize THIS specific <video> element's own direct https:// src!
+    const ownDirect = [];
+    if (videoEl) {
+      const candidates = [videoEl.currentSrc, videoEl.src];
+      videoEl.querySelectorAll("source").forEach(s => candidates.push(s.src));
+      for (const u of candidates) {
+        if (u && /^https?:\/\//i.test(u) && !ownDirect.some(x => x.url === u)) {
+          ownDirect.push({ url: u, kind: "MP4", title: resolveVideoTitle(videoEl), referer: window.location.href });
+        }
+      }
+    }
+
     chrome.runtime.sendMessage({ type: "GET_SNIFFED_MEDIA" }, (sniffResp) => {
       const tabMedia = (sniffResp && sniffResp.items) ? sniffResp.items : [];
-      const combined = [];
-      const seen = new Set();
-      for (const item of [...localMedia, ...tabMedia]) {
-        if (item.url && !seen.has(item.url)) {
-          seen.add(item.url);
-          combined.push(item);
+      let combined = [];
+
+      if (ownDirect.length > 0) {
+        // Use ONLY this video element's own URL (enrich sizeBytes if matched in tabMedia)
+        combined = ownDirect.map(item => {
+          const match = tabMedia.find(t => t.url === item.url);
+          return match ? { ...match, title: item.title || match.title } : item;
+        });
+      } else {
+        // Only fall back to tab-wide sniffed media when <video> uses blob:/MSE
+        const localMedia = getDirectVideoUrls();
+        const seen = new Set();
+        for (const item of [...localMedia, ...tabMedia]) {
+          if (item.url && !seen.has(item.url)) {
+            seen.add(item.url);
+            combined.push(item);
+          }
         }
       }
 
@@ -578,7 +626,7 @@ function createIDMPanel(videoEl) {
             }
           }
         });
-        const bestTitle = (combined[0] && combined[0].title) || document.title || "Video";
+        const bestTitle = resolveVideoTitle(videoEl) || (combined[0] && combined[0].title) || "Video";
         populateOptions(opts, bestTitle, combined[0].url);
         return;
       }
@@ -604,6 +652,11 @@ function createIDMPanel(videoEl) {
 
   function fetchQualities() {
     const targetUrl = resolveVideoUrl(videoEl);
+    if (isFeedWithoutPermalink(targetUrl)) {
+      // On TikTok/IG feeds without a specific post permalink, use this <video>'s own stream directly
+      showSniffedFallback("Gunakan stream langsung dari video ini");
+      return;
+    }
     if (cachedProbeResults[targetUrl]) {
       populateOptions(cachedProbeResults[targetUrl].options, cachedProbeResults[targetUrl].title, targetUrl);
       return;
@@ -805,6 +858,13 @@ function positionFloatingPanels() {
     if (panel.parentElement !== mountRoot) {
       mountRoot.appendChild(panel);
     }
+
+    // Reset menu if this <video> element swapped its src while scrolling (virtual scroller)
+    const curVideoSrc = v.currentSrc || v.src || "";
+    if (panel.dataset.lastVideoSrc !== undefined && panel.dataset.lastVideoSrc !== curVideoSrc) {
+      if (menu) menu.classList.remove("show");
+    }
+    panel.dataset.lastVideoSrc = curVideoSrc;
 
     const rect = v.getBoundingClientRect();
     panel.style.display = "inline-flex";
