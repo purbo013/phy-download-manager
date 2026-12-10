@@ -346,16 +346,19 @@ function renderTable() {
   });
 }
 
-function getFileExtension(filename) {
-  if (!filename) return "FILE";
-  const base = String(filename).split(/[?#]/)[0].trim();
-  const idx = base.lastIndexOf(".");
-  if (idx <= 0 || idx === base.length - 1) return "FILE";
-  return base.slice(idx + 1).toUpperCase().slice(0, 4);
+function getFileExtension(filename, category) {
+  if (filename) {
+    const clean = String(filename).trim();
+    const match = clean.match(/\.([a-zA-Z0-9]{1,5})$/);
+    if (match) return match[1].toUpperCase().slice(0, 4);
+  }
+  if (category === "Videos") return "MP4";
+  if (category === "Music") return "MP3";
+  return "FILE";
 }
 
 function getCategoryIconHTML(category, filename) {
-  const ext = escapeHtml(getFileExtension(filename));
+  const ext = escapeHtml(getFileExtension(filename, category));
   const tag = `<span class="file-ext-tag">${ext}</span>`;
   if (category === "Videos") {
     return `<div class="file-icon-badge video"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2.5"></rect><polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"></polygon></svg>${tag}</div>`;
