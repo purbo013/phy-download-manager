@@ -148,10 +148,12 @@ body {
   background: rgba(30, 41, 59, 0.55);
   border: 1px solid rgba(148, 163, 184, 0.12);
   color: var(--text-main);
-  padding: 5px 9px;
+  width: 56px;
+  height: 42px;
+  padding: 4px;
   border-radius: 10px;
   cursor: pointer;
-  font-size: 0.67rem;
+  font-size: 0.65rem;
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
