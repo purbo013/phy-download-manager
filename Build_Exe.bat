@@ -52,6 +52,7 @@ for /f "delims=" %%i in ('where ffmpeg.exe 2^>nul') do (
 :got_ffmpeg
 if not exist "dist\PhyDownloadManager\data" mkdir "dist\PhyDownloadManager\data"
 if not exist "dist\PhyDownloadManager\downloads" mkdir "dist\PhyDownloadManager\downloads"
+if exist "build" rmdir /s /q "build"
 
 echo.
 echo ===================================================
