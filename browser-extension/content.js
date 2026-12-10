@@ -532,6 +532,13 @@ function createIDMPanel(videoEl) {
   panel.style.display = "none";
 
   panel.innerHTML = `
+    <div class="idm-panel-drag" title="Geser posisi tombol">
+      <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
+        <circle cx="2.5" cy="2.5" r="1.2"/><circle cx="7.5" cy="2.5" r="1.2"/>
+        <circle cx="2.5" cy="7" r="1.2"/><circle cx="7.5" cy="7" r="1.2"/>
+        <circle cx="2.5" cy="11.5" r="1.2"/><circle cx="7.5" cy="11.5" r="1.2"/>
+      </svg>
+    </div>
     <div class="idm-panel-main" title="Unduh video ini dengan Phy Download Manager">
       <div class="idm-panel-icon">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
@@ -560,6 +567,7 @@ function createIDMPanel(videoEl) {
   `;
 
   const mainBtn = panel.querySelector(".idm-panel-main");
+  const dragHandle = panel.querySelector(".idm-panel-drag");
   const menu = panel.querySelector(".idm-quality-menu");
   const qualityFilename = panel.querySelector(".idm-quality-filename");
   const qualityList = panel.querySelector(".idm-quality-list");
@@ -575,9 +583,10 @@ function createIDMPanel(videoEl) {
 
   let dragState = null;
   let justDragged = false;
-  panel.addEventListener("mousedown", (e) => {
+  dragHandle.addEventListener("mousedown", (e) => {
     if (e.button !== 0) return;
-    if (e.target.closest(".idm-panel-btn") || e.target.closest(".idm-quality-menu")) return;
+    e.stopPropagation();
+    e.preventDefault();
     const rect = panel.getBoundingClientRect();
     dragState = {
       startX: e.clientX,
