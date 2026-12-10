@@ -1,5 +1,6 @@
 import asyncio
 import os
+import subprocess
 import uuid
 from typing import Dict, Any, Optional, Callable, Set
 from .database import db, detect_category
@@ -63,6 +64,34 @@ class QueueManager:
 
             # Trigger next queued download
             await self._check_queue()
+            await self._maybe_run_after_complete()
+
+    def update_speed_limit(self, limit_kbps: int):
+        for task in self.active_tasks.values():
+            task.speed_limit_kbps = limit_kbps
+            task.speed_limiter.update_limit(limit_kbps)
+
+    async def _maybe_run_after_complete(self):
+        all_downloads = await db.get_all_downloads()
+        still_active = any(d["status"] in ("downloading", "queued") for d in all_downloads)
+        if still_active:
+            return
+
+        settings = await db.get_settings()
+        action = (settings.get("action_on_complete") or "none").lower()
+        if action == "none":
+            return
+
+        async def _delayed_action():
+            await asyncio.sleep(2.5)
+            if action == "exit":
+                os._exit(0)
+            elif action == "sleep":
+                subprocess.Popen(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"])
+            elif action == "shutdown":
+                subprocess.Popen(["shutdown", "/s", "/t", "15"])
+
+        asyncio.create_task(_delayed_action())
 
     async def _process_queue_loop(self):
         while self.is_running:

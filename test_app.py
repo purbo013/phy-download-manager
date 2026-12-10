@@ -126,6 +126,39 @@ async def run_tests():
         r4 = await ac.get("/")
         assert r4.status_code == 200
 
+        print("\n--- [6] Testing Batch, Speed Limit, and Browser-Bridge ---")
+        r_batch = await ac.post("/api/downloads/batch", json={
+            "urls": ["https://example.com/a.zip", "https://example.com/b.zip"],
+            "auto_start": False
+        })
+        assert r_batch.status_code == 200
+        batch_ids = r_batch.json()["download_ids"]
+        assert len(batch_ids) == 2
+        for bid in batch_ids:
+            await db.delete_download(bid)
+
+        r_spd = await ac.post("/api/settings", json={"speed_limit_kbps": "0"})
+        assert r_spd.status_code == 200
+
+        r_init = await ac.post("/api/bridge/init", json={
+            "url": "https://example.com/bridge.bin",
+            "filename": "bridge_test.bin",
+            "total_bytes": 11
+        })
+        assert r_init.status_code == 200
+        b_id = r_init.json()["download_id"]
+        r_chk = await ac.post(f"/api/bridge/chunk/{b_id}", content=b"hello world")
+        assert r_chk.status_code == 200
+        r_cmp = await ac.post(f"/api/bridge/complete/{b_id}")
+        assert r_cmp.status_code == 200
+        b_rec = await db.get_download(b_id)
+        assert b_rec["status"] == "completed" and b_rec["total_bytes"] == 11
+        b_file = Path(b_rec["save_directory"]) / b_rec["filename"]
+        assert b_file.read_bytes() == b"hello world"
+        b_file.unlink()
+        await db.delete_download(b_id)
+        print("Batch, Speed Limit, and Browser-Bridge verified!")
+
     # Clean up test files & records
     for f in (target_multi, target_single):
         if f.exists():

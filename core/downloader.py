@@ -24,7 +24,7 @@ class SegmentWorker:
     def __init__(self, download_id: str, segment_num: int, start: int, current: int, end: int,
                  target_file: str, url: str, headers: Dict[str, str],
                  progress_cb: Callable, speed_limiter: Optional[Any] = None,
-                 max_retries: int = 3):
+                 max_retries: int = 3, steal_cb: Optional[Callable] = None):
         self.download_id = download_id
         self.segment_num = segment_num
         self.start = start
@@ -36,89 +36,93 @@ class SegmentWorker:
         self.progress_cb = progress_cb
         self.speed_limiter = speed_limiter
         self.max_retries = max_retries
+        self.steal_cb = steal_cb
         self.is_finished = (self.current > self.end)
         self.is_paused = False
 
     async def run(self, client: httpx.AsyncClient, file_handle, file_lock: asyncio.Lock):
-        if self.is_finished:
-            return
+        while True:
+            if self.is_finished:
+                if self.steal_cb and not self.is_paused and self.steal_cb(self):
+                    continue
+                return
 
-        attempt = 0
-        while not self.is_finished and not self.is_paused:
-            range_hdr = f"bytes={self.current}-{self.end}"
-            req_headers = dict(self.headers)
-            req_headers["Range"] = range_hdr
+            attempt = 0
+            while not self.is_finished and not self.is_paused:
+                range_hdr = f"bytes={self.current}-{self.end}"
+                req_headers = dict(self.headers)
+                req_headers["Range"] = range_hdr
 
-            try:
-                async with client.stream("GET", self.url, headers=req_headers, timeout=30.0) as resp:
-                    if resp.status_code == 200:
-                        # Server ignored Range header; do not corrupt file
-                        raise RangeNotSupportedError(
-                            f"Server returned HTTP 200 instead of 206 for segment {self.segment_num}"
-                        )
-                    if resp.status_code != 206:
-                        raise Exception(f"HTTP status {resp.status_code} on segment {self.segment_num}")
+                try:
+                    async with client.stream("GET", self.url, headers=req_headers, timeout=30.0) as resp:
+                        if resp.status_code == 200:
+                            # Server ignored Range header; do not corrupt file
+                            raise RangeNotSupportedError(
+                                f"Server returned HTTP 200 instead of 206 for segment {self.segment_num}"
+                            )
+                        if resp.status_code != 206:
+                            raise Exception(f"HTTP status {resp.status_code} on segment {self.segment_num}")
 
-                    async for chunk in resp.aiter_bytes(chunk_size=CHUNK_SIZE):
-                        if self.is_paused:
-                            return
+                        async for chunk in resp.aiter_bytes(chunk_size=CHUNK_SIZE):
+                            if self.is_paused:
+                                return
 
-                        if not chunk:
-                            continue
+                            if not chunk:
+                                continue
 
-                        # Clamp chunk so we never write past self.end
-                        remaining = (self.end - self.current) + 1
-                        if remaining <= 0:
-                            break
-                        if len(chunk) > remaining:
-                            chunk = chunk[:remaining]
+                            # Clamp chunk so we never write past self.end
+                            remaining = (self.end - self.current) + 1
+                            if remaining <= 0:
+                                break
+                            if len(chunk) > remaining:
+                                chunk = chunk[:remaining]
 
-                        chunk_len = len(chunk)
-                        write_offset = self.current
+                            chunk_len = len(chunk)
+                            write_offset = self.current
 
-                        async with file_lock:
-                            def _write(offset=write_offset, data=chunk):
-                                file_handle.seek(offset)
-                                file_handle.write(data)
-                            await asyncio.to_thread(_write)
+                            async with file_lock:
+                                def _write(offset=write_offset, data=chunk):
+                                    file_handle.seek(offset)
+                                    file_handle.write(data)
+                                await asyncio.to_thread(_write)
 
-                        self.current += chunk_len
-                        await self.progress_cb(self.segment_num, chunk_len, self.current)
+                            self.current += chunk_len
+                            await self.progress_cb(self.segment_num, chunk_len, self.current)
 
-                        if self.speed_limiter:
-                            await self.speed_limiter.throttle(chunk_len)
+                            if self.speed_limiter:
+                                await self.speed_limiter.throttle(chunk_len)
 
-                        if self.current > self.end:
-                            break
+                            if self.current > self.end:
+                                break
 
-                if self.current > self.end:
-                    self.is_finished = True
-                    return
-                elif not self.is_paused:
-                    # Stream ended early before segment completed -> retry
+                    if self.current > self.end:
+                        self.is_finished = True
+                        break
+                    elif not self.is_paused:
+                        # Stream ended early before segment completed -> retry
+                        attempt += 1
+                        if attempt > self.max_retries:
+                            raise Exception(
+                                f"Segmen {self.segment_num} terputus sebelum selesai ({self.current}/{self.end})"
+                            )
+                        await asyncio.sleep(min(2 * attempt, 5))
+
+                except asyncio.CancelledError:
+                    self.is_paused = True
+                    raise
+                except RangeNotSupportedError:
+                    raise
+                except (httpx.TransportError, httpx.TimeoutException) as e:
+                    if self.is_paused:
+                        return
                     attempt += 1
                     if attempt > self.max_retries:
-                        raise Exception(
-                            f"Segmen {self.segment_num} terputus sebelum selesai ({self.current}/{self.end})"
-                        )
+                        raise Exception(f"Koneksi segmen {self.segment_num} gagal: {e}")
                     await asyncio.sleep(min(2 * attempt, 5))
-
-            except asyncio.CancelledError:
-                self.is_paused = True
-                raise
-            except RangeNotSupportedError:
-                raise
-            except (httpx.TransportError, httpx.TimeoutException) as e:
-                if self.is_paused:
+                except Exception as e:
+                    if not self.is_paused:
+                        raise e
                     return
-                attempt += 1
-                if attempt > self.max_retries:
-                    raise Exception(f"Koneksi segmen {self.segment_num} gagal: {e}")
-                await asyncio.sleep(min(2 * attempt, 5))
-            except Exception as e:
-                if not self.is_paused:
-                    raise e
-                return
 
 
 class SpeedLimiter:
@@ -342,6 +346,49 @@ class DownloadTask:
             "last_modified": self.last_modified,
         }
 
+    def _try_steal_segment(self, idle_worker: SegmentWorker) -> bool:
+        """Dynamic segment stealing: idle worker splits the largest remaining active segment."""
+        if self._stop_event.is_set() or idle_worker.is_paused:
+            return False
+
+        best_victim: Optional[SegmentWorker] = None
+        best_remaining = 0
+        min_steal_threshold = 512 * 1024  # 512 KB
+
+        for w in self.workers:
+            if w is idle_worker or w.is_finished or w.is_paused:
+                continue
+            rem = (w.end - w.current) + 1
+            if rem > min_steal_threshold and rem > best_remaining:
+                best_remaining = rem
+                best_victim = w
+
+        if not best_victim:
+            return False
+
+        mid = best_victim.current + (best_remaining // 2)
+        if mid <= best_victim.current or mid > best_victim.end:
+            return False
+
+        old_end = best_victim.end
+        best_victim.end = mid - 1
+
+        idle_worker.start = mid
+        idle_worker.current = mid
+        idle_worker.end = old_end
+        idle_worker.is_finished = False
+
+        for s in self.segments:
+            if s["segment_number"] == best_victim.segment_num:
+                s["end_offset"] = best_victim.end
+            elif s["segment_number"] == idle_worker.segment_num:
+                s["start_offset"] = mid
+                s["current_offset"] = mid
+                s["end_offset"] = old_end
+                s["is_finished"] = 0
+
+        return True
+
     async def _on_chunk_progress(self, segment_num: int, chunk_len: int, current_offset: int):
         self.downloaded_bytes += chunk_len
         for s in self.segments:
@@ -551,7 +598,8 @@ class DownloadTask:
                                 url=self.url,
                                 headers=self.get_headers(),
                                 progress_cb=self._on_chunk_progress,
-                                speed_limiter=self.speed_limiter
+                                speed_limiter=self.speed_limiter,
+                                steal_cb=self._try_steal_segment
                             )
                             self.workers.append(w)
                             worker_coros.append(w.run(client, file_handle, self.file_lock))

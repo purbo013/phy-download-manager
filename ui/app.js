@@ -460,12 +460,14 @@ document.addEventListener("DOMContentLoaded", () => {
     loadDownloads();
   };
 
-  // Add Download Form
+  // Add Download Form (Single or Batch URLs, 1 per line)
   document.getElementById("btnSubmitAdd").onclick = async () => {
-    const url = document.getElementById("inputUrl").value.trim();
-    if (!url) return alert("Silakan masukkan URL unduhan.");
-    if (!/^https?:\/\//i.test(url)) {
-      return alert("URL tidak valid. Harus diawali dengan http:// atau https://");
+    const rawText = document.getElementById("inputUrl").value.trim();
+    if (!rawText) return alert("Silakan masukkan URL unduhan.");
+    const lines = rawText.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const invalid = lines.find(u => !/^https?:\/\//i.test(u));
+    if (invalid) {
+      return alert("URL tidak valid (harus diawali http:// atau https://): " + invalid);
     }
     const filename = document.getElementById("inputFilename").value.trim() || null;
     const segments = parseInt(document.getElementById("inputSegments").value) || 8;
@@ -476,11 +478,17 @@ document.addEventListener("DOMContentLoaded", () => {
     btn.textContent = "Memulai...";
 
     try {
-      const res = await fetch("/api/downloads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url, filename, segments, auto_start: autoStart })
-      });
+      const res = lines.length > 1
+        ? await fetch("/api/downloads/batch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ urls: lines, segments, auto_start: autoStart })
+          })
+        : await fetch("/api/downloads", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url: lines[0], filename, segments, auto_start: autoStart })
+          });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         alert("Gagal menambahkan unduhan: " + (data.detail || res.statusText));
@@ -579,6 +587,67 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
+  // Playlist Grabber
+  let playlistEntriesData = [];
+  document.getElementById("btnProbePlaylist").onclick = async () => {
+    const url = document.getElementById("grabberUrl").value.trim();
+    if (!url) return alert("Masukkan URL Playlist.");
+    const btn = document.getElementById("btnProbePlaylist");
+    btn.textContent = "Memeriksa...";
+    btn.disabled = true;
+    document.getElementById("grabberResult").style.display = "none";
+    document.getElementById("btnDownloadMedia").style.display = "none";
+
+    try {
+      const res = await fetch("/api/media/playlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url })
+      });
+      const data = await res.json();
+      if (!data.success) {
+        alert("Gagal membaca playlist: " + (data.error || "Playlist tidak ditemukan"));
+        return;
+      }
+      playlistEntriesData = data.entries || [];
+      document.getElementById("playlistTitle").textContent = `${data.title} (${data.count} video)`;
+      const listEl = document.getElementById("playlistItems");
+      listEl.innerHTML = "";
+      playlistEntriesData.forEach(ent => {
+        const row = document.createElement("div");
+        row.textContent = `${ent.index}. ${ent.title}`;
+        listEl.appendChild(row);
+      });
+      document.getElementById("playlistResult").style.display = "flex";
+    } catch (e) {
+      alert("Error: " + e.message);
+    } finally {
+      btn.textContent = "Playlist";
+      btn.disabled = false;
+    }
+  };
+
+  document.getElementById("btnDownloadPlaylist").onclick = async () => {
+    if (!playlistEntriesData.length) return;
+    const btn = document.getElementById("btnDownloadPlaylist");
+    btn.disabled = true;
+    btn.textContent = "Menambahkan...";
+    try {
+      const urls = playlistEntriesData.map(e => e.url);
+      await fetch("/api/downloads/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ urls, segments: 1, auto_start: true })
+      });
+      closeModal("modalGrabber");
+      document.getElementById("playlistResult").style.display = "none";
+      loadDownloads();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Unduh Semua";
+    }
+  };
+
   // Settings Modal
   document.getElementById("btnOpenSettingsModal").onclick = async () => {
     const res = await fetch("/api/settings");
@@ -586,6 +655,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("cfgDownloadDir").value = cfg.default_download_dir || "";
     document.getElementById("cfgMaxConcurrent").value = cfg.max_concurrent_downloads || "3";
     document.getElementById("cfgDefaultSegments").value = cfg.default_segments || "8";
+    document.getElementById("cfgSpeedLimit").value = cfg.speed_limit_kbps || "0";
     document.getElementById("cfgActionComplete").value = cfg.action_on_complete || "none";
     openModal("modalSettings");
   };
@@ -595,6 +665,7 @@ document.addEventListener("DOMContentLoaded", () => {
       default_download_dir: document.getElementById("cfgDownloadDir").value.trim(),
       max_concurrent_downloads: document.getElementById("cfgMaxConcurrent").value,
       default_segments: document.getElementById("cfgDefaultSegments").value,
+      speed_limit_kbps: document.getElementById("cfgSpeedLimit").value || "0",
       action_on_complete: document.getElementById("cfgActionComplete").value
     };
     await fetch("/api/settings", {

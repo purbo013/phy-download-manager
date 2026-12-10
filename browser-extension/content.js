@@ -411,7 +411,13 @@ function createIDMPanel(videoEl) {
         e.preventDefault();
         menu.classList.remove("show");
 
-        const msgPayload = opt.direct_url
+        const msgPayload = opt.bridge_url
+          ? {
+              type: "BRIDGE_DOWNLOAD",
+              url: opt.bridge_url,
+              filename: (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4"
+            }
+          : opt.direct_url
           ? {
               type: "DIRECT_VIDEO_DOWNLOAD",
               url: opt.direct_url,
@@ -491,30 +497,42 @@ function createIDMPanel(videoEl) {
           if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + " MB";
           return Math.round(b / 1024) + " KB";
         };
-        const opts = combined.slice(0, 8).map((m, idx) => {
+        const opts = [];
+        combined.slice(0, 6).forEach((m, idx) => {
           const isStream = m.kind && (m.kind.includes("HLS") || m.kind.includes("DASH"));
           const resPart = m.resolution ? m.resolution : "";
           const ratePart = m.bitrateKbps ? `${m.bitrateKbps} kbps` : formatSize(m.sizeBytes);
           const meta = [resPart, ratePart].filter(Boolean).join(" • ");
           const badge = resPart ? resPart.split("x")[1] + "p" : (isStream ? (m.kind.includes("HLS") ? "HLS" : "DASH") : "MP4");
 
-          return isStream
-            ? {
-                label: meta ? `${meta} (${m.kind})` : `Stream #${idx + 1} (${m.kind})`,
-                height: badge,
-                format_id: "bestvideo+bestaudio/b/best",
-                stream_url: m.url,
-                referer: m.referer || window.location.href,
+          if (isStream) {
+            opts.push({
+              label: meta ? `${meta} (${m.kind})` : `Stream #${idx + 1} (${m.kind})`,
+              height: badge,
+              format_id: "bestvideo+bestaudio/b/best",
+              stream_url: m.url,
+              referer: m.referer || window.location.href,
+              type: "video"
+            });
+          } else {
+            opts.push({
+              label: meta ? `MP4 (${meta})` : `Video #${idx + 1} (Direct MP4)`,
+              height: badge,
+              format_id: "direct",
+              direct_url: m.url,
+              referer: m.referer || window.location.href,
+              type: "video"
+            });
+            if (idx === 0) {
+              opts.push({
+                label: `Browser Bridge (Anti-403)`,
+                height: "BRIDGE",
+                format_id: "bridge",
+                bridge_url: m.url,
                 type: "video"
-              }
-            : {
-                label: meta ? `MP4 (${meta})` : `Video #${idx + 1} (Direct MP4)`,
-                height: badge,
-                format_id: "direct",
-                direct_url: m.url,
-                referer: m.referer || window.location.href,
-                type: "video"
-              };
+              });
+            }
+          }
         });
         const bestTitle = (combined[0] && combined[0].title) || document.title || "Video";
         populateOptions(opts, bestTitle, combined[0].url);

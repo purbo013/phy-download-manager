@@ -205,6 +205,76 @@ class MediaGrabber:
                 except Exception:
                     pass
 
+    async def get_playlist_info(self, url: str, cookies_txt: str = "", user_agent: str = "", referer: str = "") -> Dict[str, Any]:
+        """Extracts playlist entries via yt-dlp --flat-playlist."""
+        if not shutil.which("yt-dlp"):
+            return {"success": False, "error": "yt-dlp tidak ditemukan di PATH sistem."}
+
+        cookie_file = _write_temp_cookies(cookies_txt)
+        cmd = _build_ytdlp_base_cmd() + [
+            "--flat-playlist",
+            "--dump-single-json",
+            "--no-warnings",
+        ]
+        if user_agent:
+            cmd.extend(["--user-agent", user_agent])
+        if referer:
+            cmd.extend(["--referer", referer])
+        if cookie_file:
+            cmd.extend(["--cookies", cookie_file])
+        cmd.append(url)
+
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE
+            )
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=45.0)
+            if proc.returncode != 0:
+                err_text = stderr.decode("utf-8", errors="ignore").strip()
+                return {"success": False, "error": _clean_ytdlp_error(err_text)}
+
+            data = json.loads(stdout.decode("utf-8", errors="ignore"))
+            raw_entries = data.get("entries") or []
+            entries = []
+            for idx, ent in enumerate(raw_entries):
+                if not ent:
+                    continue
+                ent_url = ent.get("webpage_url") or ent.get("url") or ""
+                if ent_url and not ent_url.startswith("http"):
+                    # YouTube flat-playlist sometimes returns bare video ID
+                    if "youtube.com" in url or "youtu.be" in url:
+                        ent_url = f"https://www.youtube.com/watch?v={ent_url}"
+                if not ent_url.startswith("http"):
+                    continue
+                entries.append({
+                    "index": idx + 1,
+                    "title": sanitize_filename(ent.get("title") or f"Video_{idx + 1}"),
+                    "url": ent_url,
+                    "duration": int(ent.get("duration") or 0)
+                })
+
+            if not entries:
+                return {"success": False, "error": "Tidak ada daftar video/playlist yang ditemukan pada URL ini."}
+
+            return {
+                "success": True,
+                "title": sanitize_filename(data.get("title") or "Playlist"),
+                "count": len(entries),
+                "entries": entries
+            }
+        except asyncio.TimeoutError:
+            return {"success": False, "error": "Waktu pemeriksaan playlist habis (Timeout)"}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+        finally:
+            if cookie_file and os.path.exists(cookie_file):
+                try:
+                    os.remove(cookie_file)
+                except Exception:
+                    pass
+
     async def pause(self, download_id: str):
         self.paused_ids.add(download_id)
         if download_id in self.active_processes:

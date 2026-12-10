@@ -228,8 +228,8 @@
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label for="inputUrl">URL Tautan File</label>
-          <input type="text" id="inputUrl" class="form-control" placeholder="https://example.com/file.zip" required>
+          <label for="inputUrl">URL Tautan File (bisa tempel banyak URL, 1 per baris untuk Batch Download)</label>
+          <textarea id="inputUrl" class="form-control" rows="3" placeholder="https://example.com/file.zip&#10;https://example.com/file2.zip" required style="resize: vertical; font-family: inherit;"></textarea>
         </div>
         <div class="form-group">
           <label for="inputFilename">Nama File (Opsional - otomatis dideteksi dari server)</label>
@@ -299,9 +299,19 @@
         <div class="form-group">
           <label for="grabberUrl">URL Video / Streaming (YouTube, TikTok, Twitter/X, .m3u8, .mpd, dll)</label>
           <div style="display: flex; gap: 8px;">
-            <input type="text" id="grabberUrl" class="form-control" style="flex: 1;" placeholder="https://www.youtube.com/watch?v=...">
+            <input type="text" id="grabberUrl" class="form-control" style="flex: 1;" placeholder="https://www.youtube.com/watch?v=... atau URL Playlist">
             <button class="btn primary" id="btnProbeMedia">Periksa</button>
+            <button class="btn" id="btnProbePlaylist" title="Ambil semua video dari Playlist">Playlist</button>
           </div>
+        </div>
+
+        <!-- Playlist result container -->
+        <div id="playlistResult" style="display: none; flex-direction: column; gap: 8px; background: var(--bg-main); padding: 10px; border-radius: 8px; border: 1px solid var(--border); max-height: 220px; overflow-y: auto;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <strong id="playlistTitle" style="font-size: 0.85rem;">Playlist</strong>
+            <button class="btn primary" id="btnDownloadPlaylist" style="padding: 4px 10px; font-size: 0.75rem;">Unduh Semua</button>
+          </div>
+          <div id="playlistItems" style="font-size: 0.78rem; color: var(--text-muted); display: flex; flex-direction: column; gap: 4px;"></div>
         </div>
 
         <!-- Probe result container -->
@@ -349,6 +359,10 @@
         <div class="form-group">
           <label for="cfgDefaultSegments">Jumlah Segmen Default</label>
           <input type="number" id="cfgDefaultSegments" class="form-control" min="1" max="32">
+        </div>
+        <div class="form-group">
+          <label for="cfgSpeedLimit">Batas Kecepatan Global (KB/s, 0 = Tanpa Batas)</label>
+          <input type="number" id="cfgSpeedLimit" class="form-control" min="0" placeholder="0">
         </div>
         <div class="form-group">
           <label for="cfgActionComplete">Aksi Otomatis Setelah Semua Selesai</label>

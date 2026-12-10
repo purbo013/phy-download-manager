@@ -1,12 +1,13 @@
 import os
 import sys
+import time
 import uuid
 import asyncio
 import subprocess
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Body
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Body, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
@@ -15,7 +16,7 @@ from pydantic import BaseModel
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
 
-from core.database import db
+from core.database import db, detect_category
 from core.queue_manager import QueueManager
 from core.grabber import sanitize_filename, is_audio_format
 from core.updater import Updater
@@ -117,6 +118,18 @@ class MediaDownloadReq(BaseModel):
     cookies_txt: Optional[str] = ""
     user_agent: Optional[str] = ""
     referer: Optional[str] = ""
+
+
+class BatchDownloadReq(BaseModel):
+    urls: List[str]
+    segments: Optional[int] = 8
+    auto_start: Optional[bool] = True
+
+
+class BridgeInitReq(BaseModel):
+    url: str
+    filename: Optional[str] = "video.mp4"
+    total_bytes: Optional[int] = 0
 
 
 # --- API Endpoints ---
@@ -270,6 +283,124 @@ async def get_settings():
 @app.post("/api/settings")
 async def save_settings(settings: Dict[str, str] = Body(...)):
     await db.update_settings(settings)
+    if "speed_limit_kbps" in settings:
+        try:
+            queue_mgr.update_speed_limit(max(0, int(settings["speed_limit_kbps"] or 0)))
+        except ValueError:
+            pass
+    return {"success": True}
+
+
+@app.post("/api/downloads/batch")
+async def add_batch_downloads(req: BatchDownloadReq):
+    added_ids = []
+    for raw_url in req.urls:
+        clean = (raw_url or "").strip()
+        if not clean.startswith(("http://", "https://")):
+            continue
+        d_id = await queue_mgr.add_download(
+            url=clean,
+            segments=req.segments or 8,
+            auto_start=req.auto_start if req.auto_start is not None else True
+        )
+        added_ids.append(d_id)
+    if not added_ids:
+        raise HTTPException(status_code=400, detail="Tidak ada URL valid (harus diawali http:// atau https://).")
+    return {"success": True, "count": len(added_ids), "download_ids": added_ids}
+
+
+# Browser-Bridge Anti-403 Endpoints (browser fetches protected stream and streams chunks to local engine)
+@app.post("/api/bridge/init")
+async def bridge_init(req: BridgeInitReq):
+    url = _validate_url(req.url)
+    settings = await db.get_settings()
+    default_dir = settings.get("default_download_dir", os.path.abspath("downloads"))
+    d_id = str(uuid.uuid4())[:8]
+    clean_name = sanitize_filename(os.path.splitext(req.filename or "video")[0])
+    ext = os.path.splitext(req.filename or "video.mp4")[1] or ".mp4"
+    filename = f"{clean_name}{ext}"
+    category = detect_category(filename)
+    save_dir = os.path.join(default_dir, category) if settings.get("auto_categorize", "true") == "true" else default_dir
+    Path(save_dir).mkdir(parents=True, exist_ok=True)
+
+    temp_path = os.path.join(save_dir, filename + ".apexget")
+    with open(temp_path, "wb") as f:
+        pass
+
+    record = {
+        "id": d_id,
+        "url": url,
+        "filename": filename,
+        "save_directory": save_dir,
+        "category": category,
+        "total_bytes": int(req.total_bytes or 0),
+        "downloaded_bytes": 0,
+        "status": "downloading",
+        "segments_count": 1,
+        "can_resume": 0,
+        "is_media": 0,
+    }
+    await db.add_download(record)
+    await broadcast_ws({"type": "item_added", "item": record})
+    return {"success": True, "download_id": d_id}
+
+
+@app.post("/api/bridge/chunk/{download_id}")
+async def bridge_chunk(download_id: str, request: Request):
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+    chunk = await request.body()
+    temp_path = os.path.join(rec["save_directory"], rec["filename"] + ".apexget")
+    if chunk:
+        def _append():
+            with open(temp_path, "ab") as f:
+                f.write(chunk)
+        await asyncio.to_thread(_append)
+
+    new_bytes = int(rec.get("downloaded_bytes") or 0) + len(chunk)
+    total_bytes = int(rec.get("total_bytes") or 0)
+    await db.update_download(download_id, {"downloaded_bytes": new_bytes, "status": "downloading"})
+    await broadcast_ws({
+        "type": "progress",
+        "download_id": download_id,
+        "filename": rec["filename"],
+        "downloaded_bytes": new_bytes,
+        "total_bytes": total_bytes,
+        "speed_bps": len(chunk),
+        "segments": [],
+        "status": "downloading"
+    })
+    return {"success": True, "downloaded_bytes": new_bytes}
+
+
+@app.post("/api/bridge/complete/{download_id}")
+async def bridge_complete(download_id: str):
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+    target_path = os.path.join(rec["save_directory"], rec["filename"])
+    temp_path = target_path + ".apexget"
+    if os.path.exists(temp_path):
+        os.replace(temp_path, target_path)
+    final_size = os.path.getsize(target_path) if os.path.exists(target_path) else int(rec.get("downloaded_bytes") or 0)
+    now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+    await db.update_download(download_id, {
+        "status": "completed",
+        "total_bytes": final_size,
+        "downloaded_bytes": final_size,
+        "completed_at": now_str,
+        "error_message": None
+    })
+    await broadcast_ws({"type": "completed", "download_id": download_id, "filename": rec["filename"]})
+    await queue_mgr._maybe_run_after_complete()
+    return {"success": True}
+
+
+@app.post("/api/bridge/fail/{download_id}")
+async def bridge_fail(download_id: str, error: str = Body("Browser-Bridge gagal", embed=True)):
+    await db.update_download(download_id, {"status": "error", "error_message": error})
+    await broadcast_ws({"type": "error", "download_id": download_id, "error": error})
     return {"success": True}
 
 
@@ -286,6 +417,19 @@ async def probe_media(req: MediaProbeReq):
         referer=req.referer or ""
     )
     return info
+
+
+@app.post("/api/media/playlist")
+async def probe_playlist(req: MediaProbeReq):
+    url = _validate_url(req.url)
+    if not queue_mgr.media_grabber:
+        raise HTTPException(status_code=500, detail="Media grabber belum siap")
+    return await queue_mgr.media_grabber.get_playlist_info(
+        url,
+        cookies_txt=req.cookies_txt or "",
+        user_agent=req.user_agent or "",
+        referer=req.referer or ""
+    )
 
 
 @app.post("/api/media/download")

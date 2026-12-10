@@ -9,7 +9,8 @@
     "cookies",
     "tabs",
     "activeTab",
-    "webRequest"
+    "webRequest",
+    "contextMenus"
   ],
   "host_permissions": [
     "<all_urls>"

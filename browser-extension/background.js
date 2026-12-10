@@ -288,6 +288,63 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   }
 });
 
+// Context Menu ("Download with ApexGet")
+function setupContextMenus() {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: "apexget-download-link",
+      title: "Download with ApexGet",
+      contexts: ["link", "video", "audio"]
+    });
+    chrome.contextMenus.create({
+      id: "apexget-grab-page",
+      title: "Grab Video / Media di Halaman Ini (ApexGet)",
+      contexts: ["page"]
+    });
+  });
+}
+
+chrome.runtime.onInstalled.addListener(setupContextMenus);
+chrome.runtime.onStartup.addListener(setupContextMenus);
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === "apexget-download-link") {
+    const targetUrl = info.linkUrl || info.srcUrl;
+    if (!targetUrl || !targetUrl.startsWith("http")) return;
+    let cookieString = "";
+    try {
+      const cookies = await chrome.cookies.getAll({ url: targetUrl });
+      cookieString = cookies.map(c => `${c.name}=${c.value}`).join("; ");
+    } catch (e) {}
+    fetch(`${APEX_API}/add-download`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: targetUrl,
+        cookies: cookieString,
+        userAgent: navigator.userAgent,
+        referrer: info.pageUrl || ""
+      })
+    }).catch(() => {});
+  } else if (info.menuItemId === "apexget-grab-page") {
+    const pageUrl = info.pageUrl || (tab && tab.url);
+    if (!pageUrl || !pageUrl.startsWith("http")) return;
+    const cookiesTxt = await getNetscapeCookies(pageUrl);
+    fetch(`${APEX_API}/api/media/download`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: pageUrl,
+        format_id: "bestvideo+bestaudio/b/best",
+        title: (tab && tab.title) || "Web Video",
+        cookies_txt: cookiesTxt,
+        user_agent: navigator.userAgent,
+        referer: pageUrl
+      })
+    }).catch(() => {});
+  }
+});
+
 const MONITORED_EXTENSIONS = [
   "zip", "rar", "7z", "iso", "tar", "gz", "exe", "msi", "apk", "dmg",
   "mp4", "mkv", "avi", "mov", "mp3", "flac", "wav", "pdf", "docx", "xlsx"
@@ -476,6 +533,82 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ success: true, data });
       })
       .catch(err => sendResponse({ success: false, offline: true, error: err.message }));
+    return true;
+  }
+
+  if (message.type === "BRIDGE_DOWNLOAD") {
+    (async () => {
+      let downloadId = null;
+      try {
+        const resp = await fetch(message.url, { credentials: "include" });
+        if (!resp.ok) {
+          return sendResponse({ success: false, error: `Browser fetch HTTP ${resp.status}` });
+        }
+        const totalBytes = parseInt(resp.headers.get("content-length") || "0", 10) || 0;
+        const initRes = await fetch(`${APEX_API}/api/bridge/init`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url: message.url,
+            filename: message.filename || "video.mp4",
+            total_bytes: totalBytes
+          })
+        });
+        const initData = await initRes.json();
+        if (!initRes.ok || !initData.download_id) {
+          return sendResponse({ success: false, error: initData.detail || "Gagal inisialisasi bridge" });
+        }
+        downloadId = initData.download_id;
+        // Return download_id immediately so popup opens right away while streaming continues
+        sendResponse({ success: true, data: { download_id: downloadId } });
+
+        const reader = resp.body.getReader();
+        const CHUNK_TARGET = 1024 * 1024; // 1 MB buffer per POST
+        let buffers = [];
+        let bufferedLen = 0;
+
+        const flushBuffer = async () => {
+          if (bufferedLen === 0) return;
+          const merged = new Uint8Array(bufferedLen);
+          let offset = 0;
+          for (const b of buffers) {
+            merged.set(b, offset);
+            offset += b.length;
+          }
+          buffers = [];
+          bufferedLen = 0;
+          await fetch(`${APEX_API}/api/bridge/chunk/${downloadId}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: merged
+          });
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.length > 0) {
+            buffers.push(value);
+            bufferedLen += value.length;
+            if (bufferedLen >= CHUNK_TARGET) {
+              await flushBuffer();
+            }
+          }
+        }
+        await flushBuffer();
+        await fetch(`${APEX_API}/api/bridge/complete/${downloadId}`, { method: "POST" });
+      } catch (err) {
+        if (downloadId) {
+          fetch(`${APEX_API}/api/bridge/fail/${downloadId}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ error: err.message || "Browser-Bridge gagal" })
+          }).catch(() => {});
+        } else {
+          sendResponse({ success: false, offline: true, error: err.message });
+        }
+      }
+    })();
     return true;
   }
 

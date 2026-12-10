@@ -15,10 +15,10 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b 1
 )
 
-python -c "import websockets" >nul 2>&1
+python -c "import websockets, pystray, PIL" >nul 2>&1
 if %ERRORLEVEL% NEQ 0 (
-    echo [INFO] Menyiapkan modul websockets...
-    python -m pip install websockets
+    echo [INFO] Menyiapkan modul websockets, pystray, pillow...
+    python -m pip install websockets pystray pillow
 )
 
 python main.py
