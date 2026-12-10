@@ -1072,7 +1072,136 @@ document.addEventListener("DOMContentLoaded", () => {
     loadDownloads();
   };
 
-  // Settings Modal
+  // Settings Modal (6-Tab Full Settings)
+  const DEFAULT_FILE_TYPES = "3GP, 7Z, AVI, BZ2, DEB, DOC, DOCX, EXE, ISO, DMG, MSI, PDF, PPT, PPTX, RAR, RPM, XLS, XLSX, TAR, JAR, ZIP, XZ, PKG, GZ, TGZ, ZST, CAB, APK, XAPK, APPIMAGE, MSIX, BIN, IMG, EPUB, ODT, ODS, ODP, MP4, MKV, WEBM, MOV, M4V, WMV, FLV, MPG, MPEG, MP3, M4A, AAC, FLAC, WAV, OGG, OPUS";
+  const DEFAULT_VIDEO_TYPES = "MP4, M3U8, F4M, WEBM, OGG, MP3, AAC, FLV, MKV, DIVX, MOV, MPG, MPEG, OPUS, MPD, M4V, M4A, OGV, OGA, WAV, FLAC, 3GP, AVI, WMV";
+  let settingsNotifyMode = "notification";
+  let settingsProxyMode = "none";
+
+  document.querySelectorAll(".settings-nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".settings-nav-item").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".settings-pane").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      const pane = document.getElementById(`settingsTab-${btn.dataset.tab}`);
+      if (pane) pane.classList.add("active");
+    });
+  });
+
+  function setNotifyModeUI(mode) {
+    settingsNotifyMode = mode || "notification";
+    document.querySelectorAll("#cfgNotifyModeCards .option-card").forEach((c) => {
+      c.classList.toggle("active", c.dataset.notifyMode === settingsNotifyMode);
+    });
+  }
+
+  function setProxyModeUI(mode) {
+    settingsProxyMode = mode || "none";
+    document.querySelectorAll("#cfgProxyModeCards .option-card").forEach((c) => {
+      c.classList.toggle("active", c.dataset.proxyMode === settingsProxyMode);
+    });
+    const box = document.getElementById("proxyFieldsBox");
+    if (box) box.style.display = settingsProxyMode === "none" ? "none" : "grid";
+  }
+
+  document.querySelectorAll("#cfgNotifyModeCards .option-card").forEach((c) => {
+    c.addEventListener("click", () => setNotifyModeUI(c.dataset.notifyMode));
+  });
+  document.querySelectorAll("#cfgProxyModeCards .option-card").forEach((c) => {
+    c.addEventListener("click", () => setProxyModeUI(c.dataset.proxyMode));
+  });
+
+  function syncSettingsFieldStates() {
+    const limitOn = document.getElementById("cfgLimitSpeedEnabled").checked;
+    document.getElementById("cfgSpeedLimit").disabled = !limitOn;
+    document.getElementById("cfgCustomCmd").disabled = !document.getElementById("cfgCustomCmdEnabled").checked;
+    document.getElementById("cfgAntivirusPath").disabled = !document.getElementById("cfgAntivirusEnabled").checked;
+  }
+  document.getElementById("cfgLimitSpeedEnabled").addEventListener("change", syncSettingsFieldStates);
+  document.getElementById("cfgCustomCmdEnabled").addEventListener("change", syncSettingsFieldStates);
+  document.getElementById("cfgAntivirusEnabled").addEventListener("change", syncSettingsFieldStates);
+
+  function renderSettingsCategories(baseDir) {
+    const list = document.getElementById("settingsCategoryList");
+    if (!list) return;
+    const cleanBase = (baseDir || "downloads").replace(/[\\/]+$/, "");
+    const cats = [
+      { name: "Documents", types: "7 file types" },
+      { name: "Compressed", types: "9 file types" },
+      { name: "Music", types: "4 file types" },
+      { name: "Videos", types: "5 file types" },
+      { name: "Programs", types: "10 file types" }
+    ];
+    list.innerHTML = cats.map((c) => `
+      <div class="settings-cat-row">
+        <div>
+          <div style="font-weight: 600; color: var(--text-main);">${c.name}</div>
+          <div style="font-size: 0.72rem; color: var(--text-muted);">${c.types} &bull; ${escapeHtml(cleanBase)}\\${c.name}</div>
+        </div>
+        <span class="category-pill">${c.name}</span>
+      </div>
+    `).join("");
+  }
+
+  document.getElementById("cfgDownloadDir").addEventListener("input", (e) => {
+    renderSettingsCategories(e.target.value);
+  });
+
+  document.getElementById("btnResetFileTypes").onclick = () => {
+    document.getElementById("cfgCapturedFileTypes").value = DEFAULT_FILE_TYPES;
+  };
+  document.getElementById("btnResetVideoTypes").onclick = () => {
+    document.getElementById("cfgCapturedVideoTypes").value = DEFAULT_VIDEO_TYPES;
+  };
+
+  async function loadSettingsBrowsers() {
+    const box = document.getElementById("settingsBrowserList");
+    if (!box) return;
+    box.innerHTML = `<div style="color:var(--text-muted);font-size:0.78rem;">Mendeteksi browser...</div>`;
+    try {
+      const res = await fetch("/api/browsers");
+      const data = await res.json();
+      currentExtPath = data.extension_path || "";
+      document.getElementById("settingsExtPathText").textContent = currentExtPath || "-";
+      box.innerHTML = "";
+      (data.browsers || []).forEach((b) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:var(--bg-main);border:1px solid var(--border);border-radius:8px;";
+        row.innerHTML = `
+          <div>
+            <div style="font-weight:600;font-size:0.82rem;">${escapeHtml(b.name)}</div>
+            <div style="font-size:0.7rem;color:${b.installed ? "var(--success)" : "var(--text-muted)"};">${b.installed ? "Terdeteksi di sistem" : "Tidak terpasang"}</div>
+          </div>
+          <button type="button" class="btn ${b.installed ? "primary" : ""}" style="padding:4px 12px;font-size:0.74rem;" ${b.installed ? "" : "disabled"}>${b.installed ? "Install" : "N/A"}</button>
+        `;
+        if (b.installed) {
+          row.querySelector("button").onclick = async () => {
+            const injRes = await fetch("/api/browsers/inject", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ browser_id: b.id })
+            });
+            const injData = await injRes.json();
+            alert(injData.message || (injData.success ? "Berhasil dipasang!" : "Gagal memasang."));
+          };
+        }
+        box.appendChild(row);
+      });
+    } catch (e) {
+      box.innerHTML = `<div style="color:var(--danger);font-size:0.78rem;">Gagal mendeteksi browser.</div>`;
+    }
+  }
+
+  document.getElementById("btnSettingsCopyExt").onclick = async () => {
+    if (!currentExtPath) return;
+    try {
+      await navigator.clipboard.writeText(currentExtPath);
+      alert("Path folder ekstensi disalin ke clipboard!");
+    } catch (e) {
+      alert(currentExtPath);
+    }
+  };
+
   document.getElementById("btnOpenSettingsModal").onclick = async () => {
     const [res, autoRes] = await Promise.all([
       fetch("/api/settings"),
@@ -1080,31 +1209,107 @@ document.addEventListener("DOMContentLoaded", () => {
     ]);
     const cfg = await res.json();
     const autoCfg = await autoRes.json().catch(() => ({ enabled: false }));
-    document.getElementById("cfgDownloadDir").value = cfg.default_download_dir || "";
+
+    // General
+    document.getElementById("cfgShowProgressWindow").checked = cfg.show_progress_window !== "false";
+    document.getElementById("cfgStartImmediately").checked = cfg.start_immediately === "true";
+    document.getElementById("cfgOverwriteExisting").checked = cfg.overwrite_existing === "true";
+    const fallbackNotify = cfg.notify_on_complete === "false" ? "none" : "notification";
+    setNotifyModeUI(cfg.notify_mode || fallbackNotify);
+
+    // Downloads
+    const limitVal = parseInt(cfg.speed_limit_kbps || "0", 10);
+    const limitEnabled = cfg.limit_speed_enabled === "true" || limitVal > 0;
+    document.getElementById("cfgLimitSpeedEnabled").checked = limitEnabled;
+    document.getElementById("cfgSpeedLimit").value = cfg.speed_limit_value || (limitVal > 0 ? String(limitVal) : "500");
     document.getElementById("cfgMaxConcurrent").value = cfg.max_concurrent_downloads || "3";
     document.getElementById("cfgDefaultSegments").value = cfg.default_segments || "8";
-    document.getElementById("cfgSpeedLimit").value = cfg.speed_limit_kbps || "0";
-    document.getElementById("cfgActionComplete").value = cfg.action_on_complete || "none";
-    document.getElementById("cfgNotifyComplete").checked = cfg.notify_on_complete !== "false";
+    document.getElementById("cfgRetries").value = cfg.retries_on_failure || "5";
+
+    // Folders
+    document.getElementById("cfgDownloadDir").value = cfg.default_download_dir || "";
+    document.getElementById("cfgTempDir").value = cfg.temp_folder || "";
+    document.getElementById("cfgSortByType").checked = cfg.sort_by_file_type !== "false";
+    renderSettingsCategories(cfg.default_download_dir || "");
+
+    // Browser
+    document.getElementById("cfgCapturedFileTypes").value = cfg.captured_file_types || DEFAULT_FILE_TYPES;
+    document.getElementById("cfgCapturedVideoTypes").value = cfg.captured_video_types || DEFAULT_VIDEO_TYPES;
+    loadSettingsBrowsers();
+
+    // Network
+    setProxyModeUI(cfg.proxy_mode || "none");
+    document.getElementById("cfgProxyHost").value = cfg.proxy_host || "";
+    document.getElementById("cfgProxyPort").value = cfg.proxy_port || "";
+    document.getElementById("cfgProxyUser").value = cfg.proxy_user || "";
+    document.getElementById("cfgProxyPass").value = cfg.proxy_pass || "";
+    document.getElementById("cfgReadTimeout").value = cfg.read_timeout_sec || "60";
+    document.getElementById("cfgIgnoreCert").checked = cfg.ignore_cert_errors === "true";
+
+    // Advanced
     document.getElementById("cfgAutoStart").checked = Boolean(autoCfg.enabled);
+    document.getElementById("cfgKeepAwake").checked = cfg.keep_awake !== "false";
+    document.getElementById("cfgActionComplete").value = cfg.action_on_complete || "none";
+    document.getElementById("cfgSkipRepeatedPlaylist").checked = cfg.skip_repeated_playlist === "true";
+    document.getElementById("cfgCustomCmdEnabled").checked = cfg.custom_cmd_enabled === "true";
+    document.getElementById("cfgCustomCmd").value = cfg.custom_cmd || "";
+    document.getElementById("cfgMarkFromInternet").checked = cfg.mark_from_internet !== "false";
+    document.getElementById("cfgAntivirusEnabled").checked = cfg.antivirus_enabled === "true";
+    document.getElementById("cfgAntivirusPath").value = cfg.antivirus_path || "";
+
+    syncSettingsFieldStates();
     openModal("modalSettings");
   };
 
   document.getElementById("btnSaveSettings").onclick = async () => {
-    const notifyChecked = document.getElementById("cfgNotifyComplete").checked;
     const autoStartChecked = document.getElementById("cfgAutoStart").checked;
+    const limitEnabled = document.getElementById("cfgLimitSpeedEnabled").checked;
+    const speedTyped = document.getElementById("cfgSpeedLimit").value || "500";
+    const notifyChecked = settingsNotifyMode !== "none";
     notifyOnComplete = notifyChecked;
     if (notifyChecked && "Notification" in window && Notification.permission === "default") {
       Notification.requestPermission().catch(() => {});
     }
+
     const newSettings = {
+      show_progress_window: document.getElementById("cfgShowProgressWindow").checked ? "true" : "false",
+      start_immediately: document.getElementById("cfgStartImmediately").checked ? "true" : "false",
+      overwrite_existing: document.getElementById("cfgOverwriteExisting").checked ? "true" : "false",
+      notify_mode: settingsNotifyMode,
+      notify_on_complete: notifyChecked ? "true" : "false",
+
+      limit_speed_enabled: limitEnabled ? "true" : "false",
+      speed_limit_value: speedTyped,
+      speed_limit_kbps: limitEnabled ? speedTyped : "0",
+      max_concurrent_downloads: document.getElementById("cfgMaxConcurrent").value || "3",
+      default_segments: document.getElementById("cfgDefaultSegments").value || "8",
+      retries_on_failure: document.getElementById("cfgRetries").value || "5",
+
       default_download_dir: document.getElementById("cfgDownloadDir").value.trim(),
-      max_concurrent_downloads: document.getElementById("cfgMaxConcurrent").value,
-      default_segments: document.getElementById("cfgDefaultSegments").value,
-      speed_limit_kbps: document.getElementById("cfgSpeedLimit").value || "0",
+      temp_folder: document.getElementById("cfgTempDir").value.trim(),
+      sort_by_file_type: document.getElementById("cfgSortByType").checked ? "true" : "false",
+
+      captured_file_types: document.getElementById("cfgCapturedFileTypes").value.trim(),
+      captured_video_types: document.getElementById("cfgCapturedVideoTypes").value.trim(),
+
+      proxy_mode: settingsProxyMode,
+      proxy_host: document.getElementById("cfgProxyHost").value.trim(),
+      proxy_port: document.getElementById("cfgProxyPort").value.trim(),
+      proxy_user: document.getElementById("cfgProxyUser").value.trim(),
+      proxy_pass: document.getElementById("cfgProxyPass").value,
+      read_timeout_sec: document.getElementById("cfgReadTimeout").value || "60",
+      ignore_cert_errors: document.getElementById("cfgIgnoreCert").checked ? "true" : "false",
+
+      keep_awake: document.getElementById("cfgKeepAwake").checked ? "true" : "false",
       action_on_complete: document.getElementById("cfgActionComplete").value,
-      notify_on_complete: notifyChecked ? "true" : "false"
+      skip_repeated_playlist: document.getElementById("cfgSkipRepeatedPlaylist").checked ? "true" : "false",
+      custom_cmd_enabled: document.getElementById("cfgCustomCmdEnabled").checked ? "true" : "false",
+      custom_cmd: document.getElementById("cfgCustomCmd").value.trim(),
+      mark_from_internet: document.getElementById("cfgMarkFromInternet").checked ? "true" : "false",
+      antivirus_enabled: document.getElementById("cfgAntivirusEnabled").checked ? "true" : "false",
+      antivirus_path: document.getElementById("cfgAntivirusPath").value.trim()
     };
+
     await Promise.all([
       fetch("/api/settings", {
         method: "POST",

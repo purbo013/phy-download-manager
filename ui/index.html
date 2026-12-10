@@ -392,56 +392,365 @@
     </div>
   </div>
 
-  <!-- Modal: Pengaturan & Auto-Updater Portable -->
+  <!-- Modal: Pengaturan Lengkap (6 Tab) -->
   <div class="modal-overlay" id="modalSettings">
-    <div class="modal">
-      <div class="modal-header">
-        <div class="modal-title">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-          <span>Pengaturan & Penjadwal</span>
+    <div class="modal settings-modal">
+      <div class="modal-header" style="padding: 12px 18px;">
+        <div class="modal-title" style="font-size: 0.94rem;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <span>Settings — Phy Download Manager</span>
         </div>
         <button class="modal-close" onclick="closeModal('modalSettings')">&times;</button>
       </div>
-      <div class="modal-body">
-        <div class="form-group">
-          <label for="cfgDownloadDir">Folder Unduhan Bawaan (Portable Downloads)</label>
-          <input type="text" id="cfgDownloadDir" class="form-control">
-        </div>
-        <div class="form-group">
-          <label for="cfgMaxConcurrent">Maksimal Unduhan Bersamaan (Concurrent Queue)</label>
-          <input type="number" id="cfgMaxConcurrent" class="form-control" min="1" max="10">
-        </div>
-        <div class="form-group">
-          <label for="cfgDefaultSegments">Jumlah Segmen Default</label>
-          <input type="number" id="cfgDefaultSegments" class="form-control" min="1" max="32">
-        </div>
-        <div class="form-group">
-          <label for="cfgSpeedLimit">Batas Kecepatan Global (KB/s, 0 = Tanpa Batas)</label>
-          <input type="number" id="cfgSpeedLimit" class="form-control" min="0" placeholder="0">
-        </div>
-        <div class="form-group">
-          <label for="cfgActionComplete">Aksi Otomatis Setelah Semua Selesai</label>
-          <select id="cfgActionComplete" class="form-control">
-            <option value="none">Tidak ada (Tetap Nyala)</option>
-            <option value="exit">Keluar dari Aplikasi</option>
-            <option value="sleep">Mode Tidur (Sleep PC)</option>
-            <option value="shutdown">Matikan Komputer (Shutdown PC)</option>
-          </select>
-        </div>
-        <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 6px;">
-          <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
-            <input type="checkbox" id="cfgNotifyComplete" checked>
-            <span>Tampilkan notifikasi desktop saat unduhan selesai</span>
-          </label>
-          <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; cursor: pointer;">
-            <input type="checkbox" id="cfgAutoStart">
-            <span>Jalankan Phy Download Manager otomatis saat Windows menyala</span>
-          </label>
+
+      <div class="settings-layout">
+        <nav class="settings-sidebar">
+          <button type="button" class="settings-nav-item active" data-tab="general">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            <span>General</span>
+          </button>
+          <button type="button" class="settings-nav-item" data-tab="downloads">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Downloads</span>
+          </button>
+          <button type="button" class="settings-nav-item" data-tab="folders">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+            <span>Folders</span>
+          </button>
+          <button type="button" class="settings-nav-item" data-tab="browser">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg>
+            <span>Browser</span>
+          </button>
+          <button type="button" class="settings-nav-item" data-tab="network">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M1.42 9a16 16 0 0 1 21.16 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>
+            <span>Network</span>
+          </button>
+          <button type="button" class="settings-nav-item" data-tab="advanced">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+            <span>Advanced</span>
+          </button>
+        </nav>
+
+        <div class="settings-content">
+          <!-- TAB: GENERAL -->
+          <div class="settings-pane active" id="settingsTab-general">
+            <h3 class="settings-heading">General</h3>
+            <div class="settings-section-title">BEHAVIOR</div>
+            <div class="settings-card">
+              <label class="settings-row">
+                <div>
+                  <div class="settings-label">Show progress window</div>
+                  <div class="settings-desc">Buka jendela/panel progres untuk setiap unduhan yang dimulai.</div>
+                </div>
+                <input type="checkbox" id="cfgShowProgressWindow" class="toggle-input">
+                <span class="toggle-slider"></span>
+              </label>
+              <label class="settings-row">
+                <div>
+                  <div class="settings-label">Start downloads immediately</div>
+                  <div class="settings-desc">Lewati dialog konfirmasi dan langsung mulai saat unduhan tertangkap.</div>
+                </div>
+                <input type="checkbox" id="cfgStartImmediately" class="toggle-input">
+                <span class="toggle-slider"></span>
+              </label>
+              <label class="settings-row">
+                <div>
+                  <div class="settings-label">Overwrite existing files</div>
+                  <div class="settings-desc">Timpa file dengan nama sama alih-alih menambahkan nomor urut.</div>
+                </div>
+                <input type="checkbox" id="cfgOverwriteExisting" class="toggle-input">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+
+            <div class="settings-section-title">COMPLETION</div>
+            <div class="settings-card">
+              <div style="padding: 12px 14px;">
+                <div class="settings-label">Notify me with</div>
+                <div class="settings-desc" style="margin-bottom: 10px;">Ditampilkan setelah unduhan selesai.</div>
+                <div class="option-cards" id="cfgNotifyModeCards">
+                  <button type="button" class="option-card" data-notify-mode="dialog">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line></svg>
+                    <span>Dialog</span>
+                  </button>
+                  <button type="button" class="option-card active" data-notify-mode="notification">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                    <span>Notifikasi</span>
+                  </button>
+                  <button type="button" class="option-card" data-notify-mode="none">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
+                    <span>Nonaktif</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: DOWNLOADS -->
+          <div class="settings-pane" id="settingsTab-downloads">
+            <h3 class="settings-heading">Downloads</h3>
+            <div class="settings-section-title">SPEED</div>
+            <div class="settings-card">
+              <label class="settings-row">
+                <div>
+                  <div class="settings-label">Limit download speed</div>
+                  <div class="settings-desc">Terapkan batas kecepatan global untuk semua unduhan sekaligus.</div>
+                </div>
+                <input type="checkbox" id="cfgLimitSpeedEnabled" class="toggle-input">
+                <span class="toggle-slider"></span>
+              </label>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Maximum speed</div>
+                  <div class="settings-desc">Kecepatan maksimal saat pembatas aktif.</div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <input type="number" id="cfgSpeedLimit" class="form-control settings-num" min="1" placeholder="500">
+                  <span style="font-size: 0.76rem; color: var(--text-muted);">KB/s</span>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Simultaneous downloads</div>
+                  <div class="settings-desc">Jumlah unduhan yang berjalan bersamaan. Sisanya menunggu di antrean.</div>
+                </div>
+                <input type="number" id="cfgMaxConcurrent" class="form-control settings-num" min="1" max="10">
+              </div>
+            </div>
+
+            <div class="settings-section-title">CONNECTION</div>
+            <div class="settings-card">
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Connections per download</div>
+                  <div class="settings-desc">Lebih banyak koneksi lebih cepat, namun sebagian server membatasinya.</div>
+                </div>
+                <input type="number" id="cfgDefaultSegments" class="form-control settings-num" min="1" max="32">
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Retries on failure</div>
+                  <div class="settings-desc">Berapa kali koneksi terputus dicoba ulang otomatis.</div>
+                </div>
+                <input type="number" id="cfgRetries" class="form-control settings-num" min="0" max="20">
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: FOLDERS -->
+          <div class="settings-pane" id="settingsTab-folders">
+            <h3 class="settings-heading">Folders</h3>
+            <div class="settings-section-title">DEFAULT LOCATIONS</div>
+            <div class="settings-card">
+              <div style="padding: 12px 14px; border-bottom: 1px solid rgba(148,163,184,0.08);">
+                <div class="settings-label">Download folder</div>
+                <div class="settings-desc" style="margin-bottom: 6px;">Lokasi utama penyimpanan file unduhan selesai.</div>
+                <input type="text" id="cfgDownloadDir" class="form-control" style="width: 100%;">
+              </div>
+              <div style="padding: 12px 14px; border-bottom: 1px solid rgba(148,163,184,0.08);">
+                <div class="settings-label">Temporary folder</div>
+                <div class="settings-desc" style="margin-bottom: 6px;">Folder sementara untuk segmen sebelum selesai digabung (opsional).</div>
+                <input type="text" id="cfgTempDir" class="form-control" style="width: 100%;" placeholder="Otomatis di folder portable">
+              </div>
+              <label class="settings-row">
+                <div>
+                  <div class="settings-label">Sort downloads by file type</div>
+                  <div class="settings-desc">Otomatis mengelompokkan file ke subfolder kategori (Videos, Music, dll).</div>
+                </div>
+                <input type="checkbox" id="cfgSortByType" class="toggle-input" checked>
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+
+            <div class="settings-section-title">FILE CATEGORIES</div>
+            <div class="settings-card">
+              <div id="settingsCategoryList" style="padding: 6px 14px;"></div>
+            </div>
+          </div>
+
+          <!-- TAB: BROWSER -->
+          <div class="settings-pane" id="settingsTab-browser">
+            <h3 class="settings-heading">Browser</h3>
+            <div class="settings-section-title">SUPPORTED BROWSERS</div>
+            <div class="settings-card" style="padding: 12px 14px;">
+              <div class="settings-desc" style="margin-bottom: 10px;">Pasang ekstensi Phy DM ke browser pilihan agar semua unduhan dan video tertangkap otomatis.</div>
+              <div id="settingsBrowserList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+              <div style="display: flex; align-items: center; gap: 8px; margin-top: 10px;">
+                <code id="settingsExtPathText" style="flex: 1; font-size: 0.7rem; background: var(--bg-main); border: 1px solid var(--border); padding: 6px 8px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">-</code>
+                <button type="button" class="btn" id="btnSettingsCopyExt" style="padding: 5px 10px; font-size: 0.74rem;">Salin Path</button>
+              </div>
+            </div>
+
+            <div class="settings-section-title">FILE TYPES</div>
+            <div class="settings-card" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 12px;">
+              <div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                  <div class="settings-label">File types</div>
+                  <button type="button" class="btn" id="btnResetFileTypes" style="padding: 3px 8px; font-size: 0.7rem;">Reset to defaults</button>
+                </div>
+                <div class="settings-desc" style="margin-bottom: 6px;">Ekstensi file yang otomatis dialihkan dari browser ke Phy DM.</div>
+                <textarea id="cfgCapturedFileTypes" class="form-control settings-textarea" rows="3"></textarea>
+              </div>
+              <div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                  <div class="settings-label">Video types</div>
+                  <button type="button" class="btn" id="btnResetVideoTypes" style="padding: 3px 8px; font-size: 0.7rem;">Reset to defaults</button>
+                </div>
+                <div class="settings-desc" style="margin-bottom: 6px;">Ekstensi media yang ditawarkan tombol download video melayang.</div>
+                <textarea id="cfgCapturedVideoTypes" class="form-control settings-textarea" rows="2"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: NETWORK -->
+          <div class="settings-pane" id="settingsTab-network">
+            <h3 class="settings-heading">Network</h3>
+            <div class="settings-section-title">PROXY</div>
+            <div class="settings-card" style="padding: 12px 14px;">
+              <div class="settings-desc" style="margin-bottom: 10px;">Cara Phy DM terhubung ke internet.</div>
+              <div class="option-cards" id="cfgProxyModeCards">
+                <button type="button" class="option-card active" data-proxy-mode="none">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
+                  <span>No Proxy</span>
+                </button>
+                <button type="button" class="option-card" data-proxy-mode="http">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                  <span>HTTP Proxy</span>
+                </button>
+                <button type="button" class="option-card" data-proxy-mode="socks">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="2" width="20" height="8" rx="2"></rect><rect x="2" y="14" width="20" height="8" rx="2"></rect></svg>
+                  <span>Socks Proxy</span>
+                </button>
+              </div>
+              <div id="proxyFieldsBox" style="display: none; margin-top: 12px; grid-template-columns: 2fr 1fr; gap: 8px;">
+                <input type="text" id="cfgProxyHost" class="form-control" placeholder="Host (mis. 127.0.0.1)">
+                <input type="number" id="cfgProxyPort" class="form-control" placeholder="Port (mis. 8080)">
+                <input type="text" id="cfgProxyUser" class="form-control" placeholder="Username (opsional)">
+                <input type="password" id="cfgProxyPass" class="form-control" placeholder="Password (opsional)">
+              </div>
+            </div>
+
+            <div class="settings-section-title">TIMEOUTS</div>
+            <div class="settings-card">
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Read timeout</div>
+                  <div class="settings-desc">Waktu tunggu sebelum mencoba ulang koneksi yang macet.</div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <input type="number" id="cfgReadTimeout" class="form-control settings-num" min="5" max="600">
+                  <span style="font-size: 0.76rem; color: var(--text-muted);">detik</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-section-title">SECURITY</div>
+            <div class="settings-card">
+              <label class="settings-row">
+                <div>
+                  <div class="settings-label">Ignore certificate errors</div>
+                  <div class="settings-desc">Lewati verifikasi sertifikat SSL/TLS dan hostname.</div>
+                </div>
+                <input type="checkbox" id="cfgIgnoreCert" class="toggle-input">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- TAB: ADVANCED -->
+          <div class="settings-pane" id="settingsTab-advanced">
+            <h3 class="settings-heading">Advanced</h3>
+            <div class="settings-section-title">SYSTEM</div>
+            <div class="settings-card">
+              <label class="settings-row">
+                <div>
+                  <div class="settings-label">Launch at login</div>
+                  <div class="settings-desc">Jalankan Phy DM otomatis di latar belakang saat Windows menyala.</div>
+                </div>
+                <input type="checkbox" id="cfgAutoStart" class="toggle-input">
+                <span class="toggle-slider"></span>
+              </label>
+              <label class="settings-row">
+                <div>
+                  <div class="settings-label">Keep the computer awake</div>
+                  <div class="settings-desc">Cegah mode tidur saat unduhan sedang berjalan.</div>
+                </div>
+                <input type="checkbox" id="cfgKeepAwake" class="toggle-input">
+                <span class="toggle-slider"></span>
+              </label>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-label">Action after downloads finish</div>
+                  <div class="settings-desc">Aksi otomatis setelah seluruh antrean unduhan selesai.</div>
+                </div>
+                <select id="cfgActionComplete" class="form-control" style="width: 190px; font-size: 0.78rem; padding: 6px 8px;">
+                  <option value="none">Tidak ada (Tetap Nyala)</option>
+                  <option value="exit">Keluar dari Aplikasi</option>
+                  <option value="sleep">Mode Tidur (Sleep PC)</option>
+                  <option value="shutdown">Matikan Komputer (Shutdown)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="settings-section-title">VIDEO DETECTION</div>
+            <div class="settings-card">
+              <label class="settings-row">
+                <div>
+                  <div class="settings-label">Skip repeated playlist requests</div>
+                  <div class="settings-desc">Ambil playlist HLS/DASH sekali per tab tiap 30 detik untuk menghindari HTTP 410.</div>
+                </div>
+                <input type="checkbox" id="cfgSkipRepeatedPlaylist" class="toggle-input">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+
+            <div class="settings-section-title">CUSTOM COMMAND</div>
+            <div class="settings-card">
+              <label class="settings-row">
+                <div>
+                  <div class="settings-label">Run a command when downloads finish</div>
+                  <div class="settings-desc">Perintah dijalankan sekali setelah unduhan terakhir selesai.</div>
+                </div>
+                <input type="checkbox" id="cfgCustomCmdEnabled" class="toggle-input">
+                <span class="toggle-slider"></span>
+              </label>
+              <div style="padding: 0 14px 12px 14px;">
+                <input type="text" id="cfgCustomCmd" class="form-control" style="width: 100%;" placeholder="Custom command...">
+              </div>
+            </div>
+
+            <div class="settings-section-title">ANTIVIRUS</div>
+            <div class="settings-card">
+              <label class="settings-row">
+                <div>
+                  <div class="settings-label">Mark downloaded files as coming from the internet</div>
+                  <div class="settings-desc">Disarankan. Mengizinkan Windows SmartScreen memeriksa file sebelum dibuka.</div>
+                </div>
+                <input type="checkbox" id="cfgMarkFromInternet" class="toggle-input" checked>
+                <span class="toggle-slider"></span>
+              </label>
+              <label class="settings-row">
+                <div>
+                  <div class="settings-label">Scan downloads with an antivirus</div>
+                  <div class="settings-desc">Setiap file selesai akan dikirim ke pemindai antivirus pilihan.</div>
+                </div>
+                <input type="checkbox" id="cfgAntivirusEnabled" class="toggle-input">
+                <span class="toggle-slider"></span>
+              </label>
+              <div style="padding: 0 14px 12px 14px;">
+                <input type="text" id="cfgAntivirusPath" class="form-control" style="width: 100%;" placeholder="Path executable antivirus (mis. C:\Program Files\Windows Defender\MpCmdRun.exe)">
+              </div>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="modal-footer">
-        <button class="btn" onclick="closeModal('modalSettings')">Batal</button>
-        <button class="btn primary" id="btnSaveSettings">Simpan Pengaturan</button>
+
+      <div class="modal-footer" style="justify-content: space-between; padding: 12px 18px;">
+        <span style="font-size: 0.74rem; color: var(--text-muted);">Pengaturan tersimpan otomatis ke database lokal Phy DM.</span>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn" onclick="closeModal('modalSettings')">Cancel</button>
+          <button class="btn primary" id="btnSaveSettings">Save</button>
+        </div>
       </div>
     </div>
   </div>
