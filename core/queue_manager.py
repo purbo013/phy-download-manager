@@ -5,36 +5,32 @@ import uuid
 from urllib.parse import urlparse
 from typing import Dict, Any, Optional, Callable, Set
 from .database import db, detect_category
-from .downloader import DownloadTask
+from .downloader import DownloadTask, StreamRedirectError
 from .grabber import MediaGrabber, sanitize_filename, is_audio_format
 from .logger import log_error
 
 STREAM_HOSTS = {
     "youtube.com",
-    "www.youtube.com",
-    "m.youtube.com",
-    "music.youtube.com",
     "youtu.be",
     "tiktok.com",
-    "www.tiktok.com",
-    "vm.tiktok.com",
-    "vt.tiktok.com",
     "instagram.com",
-    "www.instagram.com",
     "twitter.com",
-    "www.twitter.com",
     "x.com",
-    "www.x.com",
     "facebook.com",
-    "www.facebook.com",
-    "m.facebook.com",
     "fb.watch",
     "vimeo.com",
-    "www.vimeo.com",
     "twitch.tv",
-    "www.twitch.tv",
     "dailymotion.com",
-    "www.dailymotion.com",
+    "pornhub.com",
+    "xvideos.com",
+    "xnxx.com",
+    "reddit.com",
+    "bilibili.com",
+    "rumble.com",
+    "kick.com",
+    "soundcloud.com",
+    "threads.net",
+    "pinterest.com",
 }
 
 
@@ -47,7 +43,7 @@ def is_stream_url(url: str) -> bool:
         host = (urlparse(lower_url).hostname or "").lower()
     except Exception:
         host = ""
-    return host in STREAM_HOSTS
+    return any(host == h or host.endswith("." + h) for h in STREAM_HOSTS)
 
 
 class QueueManager:
@@ -267,6 +263,18 @@ class QueueManager:
             async def _run_http():
                 try:
                     await task.start()
+                except StreamRedirectError:
+                    self.active_tasks.pop(download_id, None)
+                    self.starting_ids.discard(download_id)
+                    self.running_task_handles.pop(download_id, None)
+                    await db.update_download(download_id, {
+                        "is_media": 1,
+                        "can_resume": 0,
+                        "category": "Videos",
+                        "format_id": d_record.get("format_id") or "bestvideo+bestaudio/b/best",
+                    })
+                    await self._start_download_task(download_id)
+                    return
                 except Exception as e:
                     log_error("QueueManager", f"Error running task {download_id}: {e}", exc=e)
                     print(f"[QueueManager] Error running task {download_id}: {e}")

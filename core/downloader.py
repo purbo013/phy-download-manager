@@ -11,6 +11,11 @@ from .database import db, detect_category
 from .logger import log_error
 
 CHUNK_SIZE = 64 * 1024  # 64 KB
+
+
+class StreamRedirectError(Exception):
+    """Raised when an HTTP probe reveals an HTML page or HLS/DASH stream rather than a direct binary."""
+    pass
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -109,7 +114,9 @@ class SegmentWorker:
                             )
                         await asyncio.sleep(min(2 * attempt, 5))
 
-                except asyncio.CancelledError:
+                except StreamRedirectError:
+            raise
+        except asyncio.CancelledError:
                     self.is_paused = True
                     raise
                 except RangeNotSupportedError:
@@ -274,6 +281,7 @@ class DownloadTask:
         etag = resp.headers.get("etag", "")
         last_modified = resp.headers.get("last-modified", "")
         detected_name = _extract_filename_from_headers(resp)
+        content_type = resp.headers.get("content-type", "").lower().split(";")[0].strip()
 
         return {
             "status_code": resp.status_code,
@@ -282,6 +290,7 @@ class DownloadTask:
             "etag": etag,
             "last_modified": last_modified,
             "filename": detected_name,
+            "content_type": content_type,
         }
 
     async def probe(self) -> Dict[str, Any]:
@@ -347,6 +356,7 @@ class DownloadTask:
         self.can_resume = bool(info["accept_ranges"] and self.total_bytes > 0)
         self.etag = info["etag"]
         self.last_modified = info["last_modified"]
+        self.content_type = info.get("content_type", "")
 
         if _is_placeholder_filename(self.filename, self.id):
             self.filename = info["filename"]
@@ -526,6 +536,13 @@ class DownloadTask:
             if not self.total_bytes or self.total_bytes <= 0 or _is_placeholder_filename(self.filename, self.id):
                 await self.probe()
 
+            ctype = getattr(self, "content_type", "")
+            lower_name = (self.filename or "").lower()
+            is_html_page = (ctype == "text/html" and not lower_name.endswith((".html", ".htm")))
+            is_manifest = ("mpegurl" in ctype or "dash+xml" in ctype)
+            if is_html_page or is_manifest:
+                raise StreamRedirectError(f"Detected {ctype} stream/page")
+
             Path(self.save_dir).mkdir(parents=True, exist_ok=True)
 
             # Update database with probed info and clear any old error_message
@@ -694,6 +711,8 @@ class DownloadTask:
                         "filename": self.filename,
                         "save_path": self.target_path
                     })
+        except StreamRedirectError:
+            raise
         except asyncio.CancelledError:
             self.status = "paused"
             await db.update_download(self.id, {"status": "paused", "downloaded_bytes": self.downloaded_bytes})
