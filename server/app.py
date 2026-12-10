@@ -354,7 +354,7 @@ async def toggle_download_queue(download_id: str, req: QueueToggleReq):
     return {"success": True}
 
 
-@app.get("/api/downloads/{download_id}/stream")
+@app.api_route("/api/downloads/{download_id}/stream", methods=["GET", "HEAD"])
 async def stream_download_file(download_id: str):
     rec = await db.get_download(download_id)
     if not rec:

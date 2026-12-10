@@ -64,8 +64,12 @@ async function openPlayerModal(id, filename = "") {
   const streamUrl = `/api/downloads/${encodeURIComponent(id)}/stream`;
   try {
     const check = await fetch(streamUrl, { method: "HEAD" });
-    if (!check.ok) {
+    if (check.status === 404) {
       alert("File tidak dapat diputar karena sudah tidak ada di folder penyimpanan (mungkin sudah dipindahkan atau dihapus).");
+      return;
+    }
+    if (!check.ok && check.status !== 405) {
+      alert("Gagal memuat file media (kode: " + check.status + ").");
       return;
     }
   } catch (e) {
