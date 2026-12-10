@@ -738,17 +738,22 @@ function createIDMPanel(videoEl) {
       const tabMedia = (sniffResp && sniffResp.items) ? sniffResp.items : [];
       let combined = [];
 
-      if (ownDirect.length > 0) {
-        // Use ONLY this video element's own URL (enrich sizeBytes if matched in tabMedia)
+      const isFeedPage = isFeedWithoutPermalink(window.location.href);
+      if (ownDirect.length > 0 && isFeedPage) {
+        // On TikTok/IG feeds, use ONLY this video element's own URL so adjacent feed videos don't mix
         combined = ownDirect.map(item => {
           const match = tabMedia.find(t => t.url === item.url);
           return match ? { ...match, title: item.title || match.title } : item;
         });
       } else {
-        // Only fall back to tab-wide sniffed media when <video> uses blob:/MSE
+        // Merge ownDirect + page performance entries + tab-wide sniffed media
         const localMedia = getDirectVideoUrls();
         const seen = new Set();
-        for (const item of [...localMedia, ...tabMedia]) {
+        const enrichedOwn = ownDirect.map(item => {
+          const match = tabMedia.find(t => t.url === item.url);
+          return match ? { ...match, title: item.title || match.title } : item;
+        });
+        for (const item of [...enrichedOwn, ...localMedia, ...tabMedia]) {
           if (item.url && !seen.has(item.url)) {
             seen.add(item.url);
             combined.push(item);
@@ -757,18 +762,48 @@ function createIDMPanel(videoEl) {
       }
 
       if (combined.length > 0) {
+        // If we have a sniffed .m3u8 master playlist and page probe failed, probe the .m3u8 directly for all resolutions
+        const hlsItem = combined.find(m => m.kind && m.kind.includes("HLS") && m.url && !cachedProbeResults[m.url] && !m._probedHls);
+        if (hlsItem && !isFeedPage) {
+          hlsItem._probedHls = true;
+          chrome.runtime.sendMessage({
+            type: "PROBE_MEDIA",
+            url: hlsItem.url,
+            referer: hlsItem.referer || window.location.href
+          }, (hlsResp) => {
+            if (hlsResp && hlsResp.success && hlsResp.data && hlsResp.data.success && Array.isArray(hlsResp.data.options) && hlsResp.data.options.length > 1) {
+              cachedProbeResults[hlsItem.url] = hlsResp.data;
+              const bestTitle = resolveVideoTitle(videoEl) || hlsResp.data.title || "Video";
+              populateOptions(hlsResp.data.options, bestTitle, hlsItem.url);
+              return;
+            }
+            renderSniffedList(combined);
+          });
+          return;
+        }
+        renderSniffedList(combined);
+        return;
+      }
+
+      function renderSniffedList(items) {
         const formatSize = (b) => {
           if (!b || b <= 0) return "";
           if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + " MB";
           return Math.round(b / 1024) + " KB";
         };
+        const guessResFromUrl = (u) => {
+          const m = String(u || "").match(/(?:^|[\/_\-.])(2160|1440|1080|720|480|360|240|144)[pP](?:[\/_\-.?]|$)/);
+          return m ? `${m[1]}p` : "";
+        };
         const opts = [];
-        combined.slice(0, 6).forEach((m, idx) => {
+        items.slice(0, 12).forEach((m, idx) => {
           const isStream = m.kind && (m.kind.includes("HLS") || m.kind.includes("DASH"));
-          const resPart = m.resolution ? m.resolution : "";
+          const resPart = m.resolution ? m.resolution : guessResFromUrl(m.url);
           const ratePart = m.bitrateKbps ? `${m.bitrateKbps} kbps` : formatSize(m.sizeBytes);
           const meta = [resPart, ratePart].filter(Boolean).join(" • ");
-          const badge = resPart ? resPart.split("x")[1] + "p" : (isStream ? (m.kind.includes("HLS") ? "HLS" : "DASH") : "MP4");
+          const badge = m.resolution
+            ? m.resolution.split("x")[1] + "p"
+            : (resPart || (isStream ? (m.kind.includes("HLS") ? "HLS" : "DASH") : "MP4"));
 
           if (isStream) {
             opts.push({
@@ -808,9 +843,8 @@ function createIDMPanel(videoEl) {
             }
           }
         });
-        const bestTitle = resolveVideoTitle(videoEl) || (combined[0] && combined[0].title) || "Video";
-        populateOptions(opts, bestTitle, combined[0].url);
-        return;
+        const bestTitle = resolveVideoTitle(videoEl) || (items[0] && items[0].title) || "Video";
+        populateOptions(opts, bestTitle, items[0].url);
       }
 
       const targetUrl = resolveVideoUrl(videoEl);
