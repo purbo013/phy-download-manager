@@ -1418,10 +1418,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  document.getElementById("btnOpenBrowserModal").onclick = () => {
-    openModal("modalBrowsers");
-    loadBrowsersModal();
-  };
+  const btnBrowser = document.getElementById("btnOpenBrowserModal");
+  if (btnBrowser) {
+    btnBrowser.onclick = () => {
+      openModal("modalBrowsers");
+      loadBrowsersModal();
+    };
+  }
   document.getElementById("btnCopyExtPath").onclick = async () => {
     if (!currentExtPath) return;
     try {
