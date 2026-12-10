@@ -816,9 +816,12 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnPauseSelected").onclick = () => {
     if (selectedDownloadId) actionPause(selectedDownloadId);
   };
-  document.getElementById("btnDeleteSelected").onclick = () => {
-    if (selectedDownloadId) actionDelete(selectedDownloadId);
-  };
+  const btnDelSel = document.getElementById("btnDeleteSelected");
+  if (btnDelSel) {
+    btnDelSel.onclick = () => {
+      if (selectedDownloadId) actionDelete(selectedDownloadId);
+    };
+  }
   document.getElementById("btnPauseAll").onclick = async () => {
     await fetch("/api/pause-all", { method: "POST" });
     loadDownloads();
