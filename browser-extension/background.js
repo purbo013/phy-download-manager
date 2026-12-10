@@ -1,36 +1,73 @@
 const APEX_API = "http://127.0.0.1:9614";
 
-// Per-tab sniffed media URLs (m3u8, mpd, mp4, webm) + request headers (Referer)
+// Per-tab sniffed media URLs (m3u8, mpd, mp4, webm, mkv, audio) + request headers (Referer)
 const tabSniffedMedia = new Map(); // tabId -> Array<MediaItem>
 const requestRefererMap = new Map(); // requestId -> referer
 
-function isSniffableMediaUrl(url, contentType = "") {
+const VIDEO_EXTS = [".m3u8", ".mpd", ".mp4", ".webm", ".m4v", ".flv", ".mov", ".mkv", ".avi"];
+const AUDIO_EXTS = [".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav"];
+const SKIP_EXTS = [".ts", ".m4s", ".cmfv", ".cmfa", ".key", ".vtt", ".srt", ".ass", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg", ".css", ".js", ".woff", ".woff2"];
+
+function getFilenameFromDisposition(disp = "") {
+  if (!disp) return "";
+  const m = disp.match(/filename\*?=(?:UTF-8'')?["']?([^";\r\n]+)["']?/i);
+  return m ? decodeURIComponent(m[1].trim().replace(/['"]/g, "")) : "";
+}
+
+function isSniffableMediaUrl(url, contentType = "", contentDisposition = "", hasContentRange = false) {
   if (!url || !url.startsWith("http")) return false;
   const lower = url.toLowerCase().split("?")[0];
+  const fullLower = url.toLowerCase();
   const ct = (contentType || "").toLowerCase();
+  const dispName = getFilenameFromDisposition(contentDisposition).toLowerCase();
 
-  // Skip segments, keys, images, and static assets
-  if (lower.endsWith(".ts") || lower.endsWith(".m4s") || lower.endsWith(".key") || lower.endsWith(".vtt") || lower.endsWith(".srt")) {
+  // Skip segments, keys, subtitles, images, and static web assets
+  if (SKIP_EXTS.some(ext => lower.endsWith(ext))) return false;
+  if (fullLower.includes("bytestart=") || fullLower.includes("byteend=") || fullLower.includes("range=")) return false;
+  if (ct.startsWith("image/") || ct.startsWith("text/") || ct.includes("javascript") || ct.includes("json") || ct.includes("font")) {
     return false;
   }
-  if (url.includes("bytestart=") || url.includes("byteend=")) return false;
-  if (ct.startsWith("image/") || ct.startsWith("text/html") || ct.includes("javascript") || ct.includes("json")) {
-    return false;
-  }
 
-  if (lower.endsWith(".m3u8") || lower.endsWith(".mpd") || lower.endsWith(".mp4") || lower.endsWith(".webm") || lower.endsWith(".m4v") || lower.endsWith(".flv")) {
-    return true;
-  }
+  // 1. Direct extension match on URL or Content-Disposition filename
+  if (VIDEO_EXTS.some(ext => lower.endsWith(ext) || dispName.endsWith(ext))) return true;
+  if (AUDIO_EXTS.some(ext => lower.endsWith(ext) || dispName.endsWith(ext))) return true;
+
+  // 2. Content-Type match (HLS, DASH, video/*, audio/*)
   if (
     ct.includes("application/vnd.apple.mpegurl") ||
     ct.includes("application/x-mpegurl") ||
     ct.includes("audio/mpegurl") ||
     ct.includes("application/dash+xml") ||
-    ct.startsWith("video/")
+    ct.startsWith("video/") ||
+    ct.startsWith("audio/")
   ) {
     return true;
   }
+
+  // 3. Query hints used by CDNs (mime=video/mp4, type=video, etc.)
+  if (fullLower.includes("mime=video") || fullLower.includes("mime%3dvideo")) {
+    return true;
+  }
+
+  // 4. Streaming CDNs serving MP4/MKV as application/octet-stream with Content-Range
+  if (ct.includes("octet-stream") && hasContentRange) {
+    return true;
+  }
+
   return false;
+}
+
+function detectKind(url, contentType = "", contentDisposition = "") {
+  const lower = url.toLowerCase().split("?")[0];
+  const ct = (contentType || "").toLowerCase();
+  const disp = getFilenameFromDisposition(contentDisposition).toLowerCase();
+
+  if (lower.endsWith(".m3u8") || ct.includes("mpegurl")) return "HLS (.m3u8)";
+  if (lower.endsWith(".mpd") || ct.includes("dash+xml")) return "DASH (.mpd)";
+  if (AUDIO_EXTS.some(ext => lower.endsWith(ext) || disp.endsWith(ext)) || ct.startsWith("audio/")) return "Audio";
+  if (lower.endsWith(".webm") || disp.endsWith(".webm") || ct.includes("webm")) return "WebM";
+  if (lower.endsWith(".mkv") || disp.endsWith(".mkv")) return "MKV";
+  return "MP4";
 }
 
 function updateTabBadge(tabId) {
@@ -57,7 +94,6 @@ async function parseM3U8Variants(masterUrl, tabId, baseTitle, referer) {
       if (line.startsWith("#EXT-X-STREAM-INF:")) {
         const resMatch = line.match(/RESOLUTION=(\d+x\d+)/i);
         const bwMatch = line.match(/BANDWIDTH=(\d+)/i);
-        // Find next non-empty, non-comment line as variant URL
         let nextLine = "";
         for (let j = i + 1; j < lines.length; j++) {
           const cand = lines[j].trim();
@@ -84,28 +120,67 @@ async function parseM3U8Variants(masterUrl, tabId, baseTitle, referer) {
 
     if (variants.length > 0) {
       let list = tabSniffedMedia.get(tabId) || [];
-      // Sort variants highest resolution/bitrate first
       variants.sort((a, b) => (b.bitrateKbps || 0) - (a.bitrateKbps || 0));
       for (const v of variants) {
         const idx = list.findIndex(item => item.url === v.url);
         if (idx !== -1) list.splice(idx, 1);
       }
-      // Insert parsed variants right after or replacing master if needed
       list = [...variants, ...list.filter(item => item.url !== masterUrl)];
-      if (list.length > 25) list.length = 25;
+      if (list.length > 30) list.length = 30;
       tabSniffedMedia.set(tabId, list);
       updateTabBadge(tabId);
     }
-  } catch (e) {
-    // Ignore CORS/fetch failures; masterUrl remains in the list
-  }
+  } catch (e) {}
 }
 
-function recordSniffedMedia(tabId, url, contentType = "", sizeBytes = 0, referer = "") {
-  if (tabId < 0) return;
+async function parseMPDVariants(mpdUrl, tabId, baseTitle, referer) {
+  try {
+    const res = await fetch(mpdUrl, { credentials: "include" });
+    if (!res.ok) return;
+    const text = await res.text();
+    if (!text.includes("<Representation")) return;
 
-  const lower = url.toLowerCase().split("?")[0];
-  const isPlaylist = lower.endsWith(".m3u8") || lower.endsWith(".mpd") || contentType.includes("mpegurl") || contentType.includes("dash+xml");
+    const reps = [...text.matchAll(/<Representation\b([^>]+)>/gi)];
+    const seenRes = new Set();
+    const variants = [];
+    for (const m of reps) {
+      const attrs = m[1];
+      const wMatch = attrs.match(/\bwidth=["'](\d+)["']/i);
+      const hMatch = attrs.match(/\bheight=["'](\d+)["']/i);
+      const bwMatch = attrs.match(/\bbandwidth=["'](\d+)["']/i);
+      if (wMatch && hMatch) {
+        const resolution = `${wMatch[1]}x${hMatch[1]}`;
+        if (seenRes.has(resolution)) continue;
+        seenRes.add(resolution);
+        variants.push({
+          url: mpdUrl,
+          kind: "DASH (.mpd)",
+          title: baseTitle,
+          resolution,
+          bitrateKbps: bwMatch ? Math.round(parseInt(bwMatch[1], 10) / 1000) : 0,
+          sizeBytes: 0,
+          referer: referer || "",
+          ts: Date.now()
+        });
+      }
+    }
+
+    if (variants.length > 0) {
+      let list = tabSniffedMedia.get(tabId) || [];
+      variants.sort((a, b) => (b.bitrateKbps || 0) - (a.bitrateKbps || 0));
+      list = [...variants, ...list.filter(item => item.url !== mpdUrl)];
+      if (list.length > 30) list.length = 30;
+      tabSniffedMedia.set(tabId, list);
+      updateTabBadge(tabId);
+    }
+  } catch (e) {}
+}
+
+function recordSniffedMedia(tabId, url, contentType = "", sizeBytes = 0, referer = "", contentDisposition = "", customTitle = "") {
+  if (tabId < 0 || !url) return;
+
+  const kind = detectKind(url, contentType, contentDisposition);
+  const isPlaylist = kind === "HLS (.m3u8)" || kind === "DASH (.mpd)";
 
   // Skip tiny non-playlist files (< 80 KB) like ad pixels or tiny thumbnails
   if (!isPlaylist && sizeBytes > 0 && sizeBytes < 80 * 1024) {
@@ -122,16 +197,11 @@ function recordSniffedMedia(tabId, url, contentType = "", sizeBytes = 0, referer
   const existing = existingIdx !== -1 ? list[existingIdx] : null;
   if (existingIdx !== -1) list.splice(existingIdx, 1);
 
-  const kind = lower.endsWith(".m3u8") || contentType.includes("mpegurl")
-    ? "HLS (.m3u8)"
-    : lower.endsWith(".mpd") || contentType.includes("dash+xml")
-    ? "DASH (.mpd)"
-    : "MP4";
-
+  const dispTitle = getFilenameFromDisposition(contentDisposition);
   const entry = {
     url,
     kind,
-    title: (existing && existing.title) || "",
+    title: customTitle || dispTitle || (existing && existing.title) || "",
     resolution: (existing && existing.resolution) || "",
     bitrateKbps: (existing && existing.bitrateKbps) || 0,
     sizeBytes: sizeBytes || (existing && existing.sizeBytes) || 0,
@@ -140,15 +210,16 @@ function recordSniffedMedia(tabId, url, contentType = "", sizeBytes = 0, referer
   };
 
   list.unshift(entry);
-  if (list.length > 25) list.length = 25;
+  if (list.length > 30) list.length = 30;
 
-  // Attach tab title asynchronously
   chrome.tabs.get(tabId).then((tab) => {
     if (tab && tab.title && !entry.title) {
       entry.title = tab.title;
     }
-    if (kind === "HLS (.m3u8)") {
+    if (kind === "HLS (.m3u8)" && !entry.resolution) {
       parseM3U8Variants(url, tabId, entry.title || (tab && tab.title) || "Video", entry.referer);
+    } else if (kind === "DASH (.mpd)" && !entry.resolution) {
+      parseMPDVariants(url, tabId, entry.title || (tab && tab.title) || "Video", entry.referer);
     }
   }).catch(() => {});
 
@@ -175,16 +246,20 @@ chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
     if (details.tabId < 0) return;
     let ct = "";
+    let disp = "";
     let sizeBytes = 0;
+    let hasContentRange = false;
     if (details.responseHeaders) {
       for (const hdr of details.responseHeaders) {
         const name = (hdr.name || "").toLowerCase();
         if (name === "content-type" && hdr.value) ct = hdr.value;
+        if (name === "content-disposition" && hdr.value) disp = hdr.value;
         if (name === "content-length" && hdr.value) {
           const parsed = parseInt(hdr.value, 10);
           if (!isNaN(parsed)) sizeBytes = Math.max(sizeBytes, parsed);
         }
         if (name === "content-range" && hdr.value && hdr.value.includes("/")) {
+          hasContentRange = true;
           const totalPart = hdr.value.split("/").pop().trim();
           const parsed = parseInt(totalPart, 10);
           if (!isNaN(parsed)) sizeBytes = Math.max(sizeBytes, parsed);
@@ -194,8 +269,8 @@ chrome.webRequest.onHeadersReceived.addListener(
     const referer = requestRefererMap.get(details.requestId) || details.initiator || "";
     requestRefererMap.delete(details.requestId);
 
-    if (isSniffableMediaUrl(details.url, ct)) {
-      recordSniffedMedia(details.tabId, details.url, ct, sizeBytes, referer);
+    if (isSniffableMediaUrl(details.url, ct, disp, hasContentRange)) {
+      recordSniffedMedia(details.tabId, details.url, ct, sizeBytes, referer, disp);
     }
   },
   { urls: ["<all_urls>"] },
@@ -218,7 +293,6 @@ const MONITORED_EXTENSIONS = [
   "mp4", "mkv", "avi", "mov", "mp3", "flac", "wav", "pdf", "docx", "xlsx"
 ];
 
-// Check if file should be intercepted
 function shouldIntercept(filename) {
   if (!filename) return false;
   const parts = filename.split(".");
@@ -227,7 +301,7 @@ function shouldIntercept(filename) {
   return MONITORED_EXTENSIONS.includes(ext);
 }
 
-// Download interception (use onDeterminingFilename so Chrome has resolved the real filename)
+// Download interception
 chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
   const url = downloadItem.finalUrl || downloadItem.url;
   if (!url || url.startsWith("blob:") || url.startsWith("data:") || url.startsWith("chrome://")) {
@@ -263,9 +337,7 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
       try {
         const cookies = await chrome.cookies.getAll({ url: url });
         cookieString = cookies.map(c => `${c.name}=${c.value}`).join("; ");
-      } catch (e) {
-        console.warn("Could not retrieve cookies", e);
-      }
+      } catch (e) {}
 
       await fetch(`${APEX_API}/add-download`, {
         method: "POST",
@@ -279,7 +351,6 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
         })
       });
     } catch (err) {
-      console.log("ApexGet desktop engine is offline, skipping interception.");
       suggest();
     }
   })();
@@ -287,7 +358,6 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
   return true;
 });
 
-// Export browser cookies in Netscape format for yt-dlp
 async function getNetscapeCookies(url) {
   try {
     const u = new URL(url);
@@ -318,8 +388,20 @@ async function getNetscapeCookies(url) {
   }
 }
 
-// Listener from content.js or popup
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "REGISTER_DOM_MEDIA") {
+    const tabId = sender && sender.tab ? sender.tab.id : -1;
+    if (tabId >= 0 && Array.isArray(message.items)) {
+      for (const item of message.items) {
+        if (item && item.url && item.url.startsWith("http")) {
+          recordSniffedMedia(tabId, item.url, "", 0, item.referer || "", "", item.title || "");
+        }
+      }
+    }
+    sendResponse({ success: true });
+    return false;
+  }
+
   if (message.type === "PROBE_MEDIA") {
     getNetscapeCookies(message.url).then(cookiesTxt =>
       fetch(`${APEX_API}/api/media/probe`, {

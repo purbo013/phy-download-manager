@@ -610,6 +610,97 @@ function createIDMPanel(videoEl) {
   return panel;
 }
 
+function collectAllVideos(root = document, found = []) {
+  if (!root) return found;
+  try {
+    root.querySelectorAll("video").forEach(v => found.push(v));
+    root.querySelectorAll("*").forEach(el => {
+      if (el.shadowRoot) {
+        collectAllVideos(el.shadowRoot, found);
+      }
+    });
+  } catch (e) {}
+  return found;
+}
+
+const registeredDomUrls = new Set();
+
+function scanDomForMedia() {
+  const discovered = [];
+  const seen = new Set();
+  const pageTitle = document.title || "Video";
+  const pageUrl = window.location.href;
+
+  const addUrl = (rawUrl, titleHint = "") => {
+    if (!rawUrl || typeof rawUrl !== "string") return;
+    let absUrl = rawUrl.trim();
+    if (absUrl.startsWith("//")) absUrl = window.location.protocol + absUrl;
+    if (!/^https?:\/\//i.test(absUrl)) return;
+    if (seen.has(absUrl)) return;
+    seen.add(absUrl);
+    discovered.push({
+      url: absUrl,
+      title: titleHint || pageTitle,
+      referer: pageUrl
+    });
+  };
+
+  // 1. All <video> (including Shadow DOM) and <source> tags
+  for (const v of collectAllVideos()) {
+    addUrl(v.currentSrc);
+    addUrl(v.src);
+    addUrl(v.dataset && (v.dataset.src || v.dataset.videoUrl || v.dataset.stream));
+    v.querySelectorAll("source").forEach(s => {
+      addUrl(s.src);
+      addUrl(s.dataset && s.dataset.src);
+    });
+  }
+
+  // 2. OpenGraph & Twitter meta video tags
+  document.querySelectorAll(
+    'meta[property="og:video"], meta[property="og:video:url"], meta[property="og:video:secure_url"], meta[name="twitter:player:stream"]'
+  ).forEach(m => addUrl(m.getAttribute("content")));
+
+  // 3. JSON-LD structured data contentUrl
+  document.querySelectorAll('script[type="application/ld+json"]').forEach(sc => {
+    try {
+      const txt = sc.textContent || "";
+      const matches = txt.matchAll(/"contentUrl"\s*:\s*"(https?:[^"]+)"/gi);
+      for (const m of matches) {
+        addUrl(m[1].replace(/\\\//g, "/"));
+      }
+    } catch (e) {}
+  });
+
+  // 4. Links / data attributes pointing directly to .m3u8, .mpd, .mp4, .webm, .mkv
+  document.querySelectorAll("a[href], [data-src], [data-video], [data-url]").forEach(el => {
+    const cand = el.getAttribute("href") || el.getAttribute("data-src") || el.getAttribute("data-video") || el.getAttribute("data-url") || "";
+    const clean = cand.toLowerCase().split("?")[0];
+    if (/\.(m3u8|mpd|mp4|webm|mkv|mov)$/.test(clean)) {
+      addUrl(cand);
+    }
+  });
+
+  // 5. Inline scripts containing .m3u8 / .mpd / .mp4 URLs
+  document.querySelectorAll("script:not([src])").forEach(sc => {
+    const txt = sc.textContent || "";
+    if (txt.length > 200000 || (!txt.includes(".m3u8") && !txt.includes(".mpd") && !txt.includes(".mp4"))) return;
+    const matches = txt.matchAll(/https?:\\?\/\\?\/[^\s"'<>\\)]+\.(?:m3u8|mpd|mp4)(?:\?[^\s"'<>\\)]*)?/gi);
+    for (const m of matches) {
+      addUrl(m[0].replace(/\\\//g, "/"));
+    }
+  });
+
+  const newItems = discovered.filter(item => !registeredDomUrls.has(item.url));
+  if (newItems.length > 0) {
+    newItems.forEach(item => registeredDomUrls.add(item.url));
+    try {
+      chrome.runtime.sendMessage({ type: "REGISTER_DOM_MEDIA", items: newItems });
+    } catch (e) {}
+  }
+  return discovered;
+}
+
 function isVideoVisible(v, vw, vh) {
   if (dismissedVideos.has(v)) return false;
   const rect = v.getBoundingClientRect();
@@ -631,7 +722,7 @@ function positionFloatingPanels() {
 
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const videos = Array.from(document.querySelectorAll("video"));
+  const videos = collectAllVideos();
   const activeSet = new Set();
 
   for (const v of videos) {
@@ -694,6 +785,19 @@ window.addEventListener("yt-navigate-finish", () => setTimeout(scheduleRepositio
 const observer = new MutationObserver(scheduleReposition);
 observer.observe(document.body, { childList: true, subtree: true });
 
-// Periodic lightweight check for video layout shifts
-setInterval(positionFloatingPanels, 600);
+// Periodic lightweight check for video layout shifts & DOM media
+setInterval(() => {
+  positionFloatingPanels();
+  scanDomForMedia();
+}, 1200);
 positionFloatingPanels();
+scanDomForMedia();
+
+// Allow popup to trigger a manual page scan
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "SCAN_PAGE_MEDIA") {
+    const items = scanDomForMedia();
+    sendResponse({ success: true, count: items.length });
+    return false;
+  }
+});

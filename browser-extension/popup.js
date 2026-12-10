@@ -12,6 +12,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const checkIntercept = document.getElementById("checkIntercept");
   const mediaListEl = document.getElementById("mediaList");
   const mediaCountEl = document.getElementById("mediaCount");
+  const btnScanPage = document.getElementById("btnScanPage");
   const btnClearList = document.getElementById("btnClearList");
 
   // Load preferences
@@ -101,12 +102,29 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
-  if (activeTab && activeTab.id >= 0) {
+  function loadTabMedia() {
+    if (!activeTab || activeTab.id < 0) return;
     chrome.runtime.sendMessage({ type: "GET_SNIFFED_MEDIA", tabId: activeTab.id }, (resp) => {
       if (resp && resp.success) {
         renderSniffedMedia(resp.items || []);
       }
     });
+  }
+
+  if (activeTab && activeTab.id >= 0) {
+    loadTabMedia();
+
+    btnScanPage.onclick = () => {
+      btnScanPage.textContent = "Scanning...";
+      btnScanPage.disabled = true;
+      chrome.tabs.sendMessage(activeTab.id, { type: "SCAN_PAGE_MEDIA" }, () => {
+        setTimeout(() => {
+          loadTabMedia();
+          btnScanPage.textContent = "Scan Halaman";
+          btnScanPage.disabled = false;
+        }, 400);
+      });
+    };
 
     btnClearList.onclick = () => {
       chrome.runtime.sendMessage({ type: "CLEAR_SNIFFED_MEDIA", tabId: activeTab.id }, () => {
