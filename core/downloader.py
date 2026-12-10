@@ -7,6 +7,7 @@ from urllib.parse import urlparse, unquote
 from typing import Dict, Any, Optional, Callable, List
 from pathlib import Path
 from .database import db, detect_category
+from .logger import log_error
 
 CHUNK_SIZE = 64 * 1024  # 64 KB
 DEFAULT_USER_AGENT = (
@@ -686,6 +687,7 @@ class DownloadTask:
                 await db.save_segments(self.id, self.segments)
         except Exception as e:
             self.status = "error"
+            log_error("Downloader", f"[{self.id}] {self.url} -> {e}", exc=e)
             await db.update_download(self.id, {"status": "error", "error_message": str(e)})
             if self.event_cb:
                 await self.event_cb({

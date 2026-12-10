@@ -118,6 +118,16 @@
         </svg>
         <span>Update</span>
       </button>
+
+      <button class="btn-tool" id="btnOpenLogsModal" title="Lihat Catatan Error (phy_error.log)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="16" y1="13" x2="8" y2="13"></line>
+          <line x1="16" y1="17" x2="8" y2="17"></line>
+        </svg>
+        <span>Log</span>
+      </button>
     </div>
   </header>
 
@@ -515,6 +525,32 @@
       </div>
       <div class="modal-footer">
         <button class="btn primary" onclick="closeModal('modalBrowsers')">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Error Log Viewer -->
+  <div class="modal-overlay" id="modalLogs">
+    <div class="modal" style="width: 720px;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+          <span>Catatan Log Error (phy_error.log)</span>
+        </div>
+        <button class="modal-close" onclick="closeModal('modalLogs')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size: 0.74rem; color: var(--text-muted); display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+          <span id="logFilePath" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">-</span>
+          <div style="display: flex; gap: 6px; flex-shrink: 0;">
+            <button class="btn" id="btnRefreshLogs" style="padding: 3px 10px; font-size: 0.72rem;">Refresh</button>
+            <button class="btn" id="btnClearLogs" style="padding: 3px 10px; font-size: 0.72rem;">Bersihkan</button>
+          </div>
+        </div>
+        <pre id="logContentBox" style="background: var(--bg-main); border: 1px solid var(--border); border-radius: 8px; padding: 10px; height: 280px; overflow: auto; font-size: 0.73rem; line-height: 1.45; color: #fca5a5; white-space: pre-wrap; word-break: break-word; user-select: text;">Belum ada error tercatat.</pre>
+      </div>
+      <div class="modal-footer">
+        <button class="btn primary" onclick="closeModal('modalLogs')">Tutup</button>
       </div>
     </div>
   </div>

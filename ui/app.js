@@ -112,6 +112,28 @@ function closePlayerModal() {
   closeModal("modalPlayer");
 }
 
+// Report uncaught frontend JS errors to persistent backend log
+window.addEventListener("error", (e) => {
+  fetch("/api/logs/client", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      source: "WebUI",
+      message: `${e.message || "JS Error"} (${e.filename || ""}:${e.lineno || 0})`
+    })
+  }).catch(() => {});
+});
+window.addEventListener("unhandledrejection", (e) => {
+  fetch("/api/logs/client", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      source: "WebUI-Promise",
+      message: String(e.reason && (e.reason.stack || e.reason.message || e.reason) || "Unhandled rejection")
+    })
+  }).catch(() => {});
+});
+
 // Modal controls
 function openModal(id) {
   document.getElementById(id).classList.add("open");
@@ -1028,6 +1050,36 @@ document.addEventListener("DOMContentLoaded", () => {
   };
   document.getElementById("btnOpenExtFolder").onclick = async () => {
     await fetch("/api/browsers/open-ext-folder", { method: "POST" });
+  };
+
+  // Error Log Viewer Modal
+  async function loadErrorLogs() {
+    const box = document.getElementById("logContentBox");
+    const pathEl = document.getElementById("logFilePath");
+    box.textContent = "Memuat log...";
+    try {
+      const res = await fetch("/api/logs");
+      const data = await res.json();
+      pathEl.textContent = data.log_file || "";
+      if (data.lines && data.lines.length > 0) {
+        box.textContent = data.lines.join("\n");
+        box.scrollTop = box.scrollHeight;
+      } else {
+        box.textContent = "Tidak ada error tercatat. Semua berjalan normal.";
+      }
+    } catch (e) {
+      box.textContent = "Gagal memuat log: " + e.message;
+    }
+  }
+
+  document.getElementById("btnOpenLogsModal").onclick = () => {
+    openModal("modalLogs");
+    loadErrorLogs();
+  };
+  document.getElementById("btnRefreshLogs").onclick = loadErrorLogs;
+  document.getElementById("btnClearLogs").onclick = async () => {
+    await fetch("/api/logs/clear", { method: "POST" });
+    loadErrorLogs();
   };
 
   // Updater Modal

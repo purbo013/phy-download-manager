@@ -18,6 +18,9 @@ if BIN_DIR.exists():
     os.environ["PATH"] = str(BIN_DIR) + os.pathsep + os.environ.get("PATH", "")
 
 from server.app import app as fastapi_app
+from core.logger import install_global_exception_hooks, log_error
+
+install_global_exception_hooks()
 
 
 def open_browser_fallback(url: str):
@@ -167,6 +170,7 @@ def run_standalone_desktop(url: str, port: int):
         webview.start()
         return
     except Exception as e:
+        log_error("Main", f"WebView2 fallback ke browser: {e}", exc=e)
         print(f"[Phy] WebView2 fallback ke browser: {e}")
 
     open_browser_fallback(url)

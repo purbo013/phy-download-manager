@@ -28,8 +28,15 @@ from core.queue_manager import QueueManager
 from core.grabber import sanitize_filename, is_audio_format
 from core.updater import Updater
 from core.browser_integrator import detect_browsers, inject_extension_to_browser, ensure_extension_dir
+from core.logger import log_error, read_recent_logs, clear_logs, LOG_FILE
 
 app = FastAPI(title="Phy Download Manager", version="1.0.1")
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    log_error("FastAPI", f"Unhandled error on {request.method} {request.url.path}: {exc}", exc=exc)
+    return JSONResponse(status_code=500, content={"detail": f"Internal error: {exc}"})
 
 # Enable wide CORS for browser extension and local client
 app.add_middleware(
@@ -746,6 +753,29 @@ async def open_extension_folder():
         ctypes.windll.shell32.ShellExecuteW(None, "open", str(ext_dir), None, None, 1)
         return {"success": True, "path": str(ext_dir)}
     return {"success": False, "message": "Folder ekstensi tidak ditemukan."}
+
+
+class ClientLogReq(BaseModel):
+    source: Optional[str] = "UI"
+    message: str
+
+
+@app.get("/api/logs")
+async def get_error_logs(limit: int = 250):
+    lines = read_recent_logs(limit=limit)
+    return {"success": True, "log_file": str(LOG_FILE), "lines": lines}
+
+
+@app.post("/api/logs/clear")
+async def clear_error_logs():
+    clear_logs()
+    return {"success": True}
+
+
+@app.post("/api/logs/client")
+async def add_client_log(req: ClientLogReq):
+    log_error(req.source or "UI", req.message)
+    return {"success": True}
 
 
 # Updater Endpoints

@@ -170,6 +170,10 @@ async def run_tests():
         assert r_br.status_code == 200
         assert len(r_br.json()["browsers"]) >= 5
 
+        r_log = await ac.get("/api/logs")
+        assert r_log.status_code == 200
+        assert "lines" in r_log.json()
+
         b_file = Path(b_rec["save_directory"]) / b_rec["filename"]
         assert b_file.read_bytes() == b"hello world"
         b_file.unlink()

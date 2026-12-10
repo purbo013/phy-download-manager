@@ -9,6 +9,7 @@ import tempfile
 from typing import Dict, Any, List, Optional, Callable, Set
 from pathlib import Path
 from .database import db
+from .logger import log_error
 
 
 def sanitize_filename(name: str) -> str:
@@ -195,8 +196,10 @@ class MediaGrabber:
             }
 
         except asyncio.TimeoutError:
+            log_error("MediaGrabber", f"Probe timeout: {url}")
             return {"success": False, "error": "Waktu pemeriksaan media habis (Timeout)"}
         except Exception as e:
+            log_error("MediaGrabber", f"Probe error for {url}: {e}", exc=e)
             return {"success": False, "error": str(e)}
         finally:
             if cookie_file and os.path.exists(cookie_file):
@@ -483,6 +486,7 @@ class MediaGrabber:
                     })
             else:
                 err_msg = recent_errors[-1] if recent_errors else f"Proses unduhan yt-dlp gagal (kode {proc.returncode})"
+                log_error("MediaGrabber", f"[{download_id}] {url} -> {err_msg}")
                 await db.update_download(download_id, {"status": "error", "error_message": err_msg})
                 if download_id in self.active_streams:
                     self.active_streams[download_id]["status"] = "error"
@@ -497,6 +501,7 @@ class MediaGrabber:
             await self.pause(download_id)
         except Exception as e:
             err_msg = str(e)
+            log_error("MediaGrabber", f"[{download_id}] Stream exception for {url}: {err_msg}", exc=e)
             await db.update_download(download_id, {"status": "error", "error_message": err_msg})
             if download_id in self.active_streams:
                 self.active_streams[download_id]["status"] = "error"

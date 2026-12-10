@@ -7,6 +7,7 @@ from typing import Dict, Any, Optional, Callable, Set
 from .database import db, detect_category
 from .downloader import DownloadTask
 from .grabber import MediaGrabber, sanitize_filename, is_audio_format
+from .logger import log_error
 
 STREAM_HOSTS = {
     "youtube.com",
@@ -120,6 +121,7 @@ class QueueManager:
             try:
                 await self._check_queue()
             except Exception as e:
+                log_error("QueueManager", f"Queue loop error: {e}", exc=e)
                 print(f"[QueueManager] Error in queue loop: {e}")
             await asyncio.sleep(2)
 
@@ -264,6 +266,7 @@ class QueueManager:
                 try:
                     await task.start()
                 except Exception as e:
+                    log_error("QueueManager", f"Error running task {download_id}: {e}", exc=e)
                     print(f"[QueueManager] Error running task {download_id}: {e}")
                 finally:
                     self.starting_ids.discard(download_id)
