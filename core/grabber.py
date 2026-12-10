@@ -100,6 +100,17 @@ class MediaGrabber:
             )
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=40.0)
 
+            if proc.returncode != 0 and cookie_file:
+                # Retry without browser cookies in case stale/bot-flagged cookies caused failure (e.g. YouTube)
+                cmd_no_cookies = [c for i, c in enumerate(cmd) if c != "--cookies" and (i == 0 or cmd[i - 1] != "--cookies")]
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd_no_cookies,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    creationflags=_NO_WINDOW_FLAGS
+                )
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=40.0)
+
             if proc.returncode != 0:
                 err_text = stderr.decode("utf-8", errors="ignore").strip()
                 return {"success": False, "error": _clean_ytdlp_error(err_text)}

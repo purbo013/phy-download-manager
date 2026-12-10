@@ -381,6 +381,15 @@ function resolveVideoUrl(videoEl) {
 
   if (!videoEl) return href;
 
+  // On YouTube Home/Search/Channel preview, find the card's /watch?v= or /shorts/ permalink
+  if (host.includes("youtube.com") && !/\/(watch|shorts)/.test(window.location.pathname)) {
+    const ytCard = videoEl.closest("ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer, ytd-reel-item-renderer, ytd-compact-video-renderer");
+    if (ytCard) {
+      const link = ytCard.querySelector('a[href*="/watch?v="], a[href*="/shorts/"]');
+      if (link && link.href) return link.href;
+    }
+  }
+
   // On Instagram feed/profile, find the specific post/reel permalink around THIS video only
   if (host.includes("instagram.com") && !/\/(p|reel|reels|tv)\//.test(window.location.pathname)) {
     let el = videoEl.closest("article") || videoEl.closest("div[role='presentation']") || videoEl.parentElement;
