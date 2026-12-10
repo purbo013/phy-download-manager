@@ -920,6 +920,7 @@ function scanDomForMedia() {
 
 function isVideoVisible(v, vw, vh) {
   if (dismissedVideos.has(v)) return false;
+  if (v.dataset && v.dataset.noGrabber === "true") return false;
   const st = window.getComputedStyle(v);
   if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) < 0.1) {
     return false;

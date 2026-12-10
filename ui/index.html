@@ -419,19 +419,22 @@
 
   <!-- Modal: Built-in Media Player -->
   <div class="modal-overlay" id="modalPlayer">
-    <div class="modal" style="width: 720px;">
-      <div class="modal-header">
-        <div class="modal-title">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-          <span id="playerTitle">Pemutar Media</span>
+    <div class="modal" style="width: min(760px, 92vw); max-height: 92vh; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; background: rgba(15, 23, 42, 0.97); border: 1px solid rgba(148, 163, 184, 0.22); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);">
+      <div class="modal-header" style="padding: 12px 18px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); background: rgba(30, 41, 59, 0.7);">
+        <div class="modal-title" style="gap: 10px; min-width: 0; flex: 1;">
+          <span style="width: 26px; height: 26px; border-radius: 9999px; background: linear-gradient(135deg, #38bdf8, #2563eb); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="#fff" stroke="none"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+          </span>
+          <span id="playerTitle" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.92rem;">Pemutar Media</span>
         </div>
-        <button class="modal-close" id="btnClosePlayerX">&times;</button>
+        <button class="modal-close" id="btnClosePlayerX" style="border-radius: 8px; width: 28px; height: 28px;">&times;</button>
       </div>
-      <div class="modal-body" style="padding: 12px;">
-        <video id="builtInPlayer" controls autoplay style="width: 100%; max-height: 70vh; background: #000; border-radius: 6px; outline: none;"></video>
+      <div class="modal-body" style="padding: 14px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; flex: 1;">
+        <video id="builtInPlayer" data-no-grabber="true" controls autoplay playsinline style="width: 100%; max-height: calc(92vh - 135px); object-fit: contain; background: #020617; border-radius: 12px; outline: none; display: block;"></video>
+        <button id="btnUnmutePlayer" style="display: none; position: absolute; top: 24px; right: 24px; padding: 6px 12px; border-radius: 9999px; border: 1px solid rgba(56, 189, 248, 0.5); background: rgba(15, 23, 42, 0.85); color: #f8fafc; font-size: 12px; font-weight: 600; cursor: pointer; backdrop-filter: blur(8px);">Klik untuk Suara</button>
       </div>
-      <div class="modal-footer">
-        <button class="btn primary" id="btnClosePlayer">Tutup Pemutar</button>
+      <div class="modal-footer" style="padding: 10px 18px; border-top: 1px solid rgba(148, 163, 184, 0.14); background: rgba(15, 23, 42, 0.6);">
+        <button class="btn primary" id="btnClosePlayer" style="border-radius: 10px; padding: 7px 16px;">Tutup Pemutar</button>
       </div>
     </div>
   </div>

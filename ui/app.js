@@ -60,17 +60,44 @@ function formatETA(downloaded, total, speed) {
 
 function openPlayerModal(id, filename = "") {
   const player = document.getElementById("builtInPlayer");
-  document.getElementById("playerTitle").textContent = filename || "Pemutar Media";
+  const unmuteBtn = document.getElementById("btnUnmutePlayer");
+  const titleEl = document.getElementById("playerTitle");
+  titleEl.textContent = filename || "Pemutar Media";
+  unmuteBtn.style.display = "none";
+  player.muted = false;
   player.src = `/api/downloads/${encodeURIComponent(id)}/stream`;
   openModal("modalPlayer");
-  player.play().catch(() => {});
+
+  if (!filename || filename === "Memutar Media...") {
+    fetch("/api/downloads")
+      .then((r) => r.json())
+      .then((list) => {
+        const match = list.find((d) => d.id === id);
+        if (match && match.filename) titleEl.textContent = match.filename;
+      })
+      .catch(() => {});
+  }
+
+  player.play().catch(() => {
+    // Fallback if browser blocks unmuted autoplay in a newly opened tab
+    player.muted = true;
+    unmuteBtn.style.display = "inline-block";
+    player.play().catch(() => {});
+  });
+
+  unmuteBtn.onclick = () => {
+    player.muted = false;
+    unmuteBtn.style.display = "none";
+  };
 }
 
 function closePlayerModal() {
   const player = document.getElementById("builtInPlayer");
+  const unmuteBtn = document.getElementById("btnUnmutePlayer");
   player.pause();
   player.removeAttribute("src");
   player.load();
+  unmuteBtn.style.display = "none";
   closeModal("modalPlayer");
 }
 
