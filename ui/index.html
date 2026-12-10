@@ -111,15 +111,6 @@
         <span>Setelan</span>
       </button>
 
-      <button class="btn-tool" id="btnOpenUpdaterModal" title="Periksa Pembaruan Portable">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="23 4 23 10 17 10"></polyline>
-          <polyline points="1 20 1 14 7 14"></polyline>
-          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-        </svg>
-        <span>Update</span>
-      </button>
-
       <button class="btn-tool" id="btnOpenLogsModal" title="Lihat Catatan Error (phy_error.log)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -417,6 +408,10 @@
           <button type="button" class="settings-nav-item" data-tab="advanced">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
             <span>Advanced</span>
+          </button>
+          <button type="button" class="settings-nav-item" data-tab="update">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+            <span>Update</span>
           </button>
         </nav>
 
@@ -731,6 +726,23 @@
               </div>
             </div>
           </div>
+
+          <!-- TAB: UPDATE -->
+          <div class="settings-pane" id="settingsTab-update">
+            <h3 class="settings-heading">Update</h3>
+            <div class="settings-section-title">PEMBARUAN APLIKASI PORTABLE</div>
+            <div class="settings-card" style="padding: 16px;">
+              <div style="font-size: 0.85rem; line-height: 1.7; margin-bottom: 14px;">
+                <div><strong>Versi Terpasang:</strong> <span id="currentVerText">1.0.0</span></div>
+                <div><strong>Status Direktori Data:</strong> <span style="color: var(--success);">Dilindungi (Database &amp; Pengaturan Aman)</span></div>
+                <div style="margin-top: 10px; padding: 10px 12px; background: var(--bg-main); border: 1px solid var(--border); border-radius: 8px;" id="updateStatusText">Memeriksa pembaruan...</div>
+              </div>
+              <div style="display: flex; gap: 8px;">
+                <button type="button" class="btn primary" id="btnCheckUpdateNow">Periksa Pembaruan</button>
+                <button type="button" class="btn primary" id="btnApplyUpdateNow" style="display: none; background: var(--success); border-color: var(--success);">Perbarui Sekarang</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -957,31 +969,6 @@
       </div>
       <div class="modal-footer">
         <button class="btn primary" onclick="closeModal('modalLogs')">Tutup</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Updater Portable -->
-  <div class="modal-overlay" id="modalUpdater">
-    <div class="modal">
-      <div class="modal-header">
-        <div class="modal-title">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-          <span>Pembaruan Aplikasi Portable</span>
-        </div>
-        <button class="modal-close" onclick="closeModal('modalUpdater')">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div style="background: var(--bg-main); padding: 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 0.85rem; line-height: 1.6;">
-          <div><strong>Versi Terpasang:</strong> <span id="currentVerText">1.0.0</span></div>
-          <div><strong>Status Direktori Data:</strong> <span style="color: var(--success);">Dilindungi (Database & Pengaturan Aman)</span></div>
-          <div style="margin-top: 8px;" id="updateStatusText">Memeriksa pembaruan...</div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn" onclick="closeModal('modalUpdater')">Tutup</button>
-        <button class="btn primary" id="btnCheckUpdateNow">Periksa Pembaruan</button>
-        <button class="btn primary" id="btnApplyUpdateNow" style="display: none; background: var(--success); border-color: var(--success);">Perbarui Sekarang</button>
       </div>
     </div>
   </div>

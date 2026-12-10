@@ -1137,6 +1137,9 @@ document.addEventListener("DOMContentLoaded", () => {
       btn.classList.add("active");
       const pane = document.getElementById(`settingsTab-${btn.dataset.tab}`);
       if (pane) pane.classList.add("active");
+      if (btn.dataset.tab === "update" && typeof checkUpdateStatus === "function") {
+        checkUpdateStatus();
+      }
     });
   });
 
@@ -1595,11 +1598,14 @@ document.addEventListener("DOMContentLoaded", () => {
     loadErrorLogs();
   };
 
-  // Updater Modal
-  document.getElementById("btnOpenUpdaterModal").onclick = () => {
-    openModal("modalUpdater");
-    checkUpdateStatus();
-  };
+  // Updater inside Settings > Update
+  const btnUpdater = document.getElementById("btnOpenUpdaterModal");
+  if (btnUpdater) {
+    btnUpdater.onclick = () => {
+      openModal("modalUpdater");
+      checkUpdateStatus();
+    };
+  }
 
   async function checkUpdateStatus() {
     const statusText = document.getElementById("updateStatusText");
