@@ -22,6 +22,12 @@ from core.logger import install_global_exception_hooks, log_error
 
 install_global_exception_hooks()
 
+# PyInstaller --noconsole sets sys.stdout/sys.stderr to None, which crashes uvicorn's formatter
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
 
 def open_browser_fallback(url: str):
     """Fallback launcher if pywebview/WebView2 is unavailable."""
@@ -81,10 +87,13 @@ def _create_tray_image():
 
 
 def run_standalone_desktop(url: str, port: int):
-    server_thread = threading.Thread(
-        target=lambda: uvicorn.run(fastapi_app, host="127.0.0.1", port=port, log_level="warning"),
-        daemon=True
-    )
+    def _start_uvicorn():
+        try:
+            uvicorn.run(fastapi_app, host="127.0.0.1", port=port, log_config=None)
+        except Exception as e:
+            log_error("Uvicorn", f"Gagal menjalankan server lokal di port {port}: {e}", exc=e)
+
+    server_thread = threading.Thread(target=_start_uvicorn, daemon=True)
     server_thread.start()
     wait_for_server(url, timeout_sec=10.0)
 
