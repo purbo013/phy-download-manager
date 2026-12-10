@@ -1,11 +1,17 @@
 import os
+import re
 import sys
 import time
 import uuid
+import hashlib
 import asyncio
 import subprocess
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import List, Dict, Any, Optional
+from urllib.parse import urljoin, urlparse, unquote
+
+import httpx
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Body, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -130,6 +136,15 @@ class BridgeInitReq(BaseModel):
     url: str
     filename: Optional[str] = "video.mp4"
     total_bytes: Optional[int] = 0
+    is_hls: Optional[bool] = False
+
+
+class SiteGrabReq(BaseModel):
+    url: str
+
+
+class AutoStartReq(BaseModel):
+    enabled: bool
 
 
 # --- API Endpoints ---
@@ -323,7 +338,7 @@ async def bridge_init(req: BridgeInitReq):
     save_dir = os.path.join(default_dir, category) if settings.get("auto_categorize", "true") == "true" else default_dir
     Path(save_dir).mkdir(parents=True, exist_ok=True)
 
-    temp_path = os.path.join(save_dir, filename + ".apexget")
+    temp_path = os.path.join(save_dir, filename + (".hls.ts.apexget" if req.is_hls else ".apexget"))
     with open(temp_path, "wb") as f:
         pass
 
@@ -351,7 +366,8 @@ async def bridge_chunk(download_id: str, request: Request):
     if not rec:
         raise HTTPException(status_code=404, detail="Download not found")
     chunk = await request.body()
-    temp_path = os.path.join(rec["save_directory"], rec["filename"] + ".apexget")
+    base_temp = os.path.join(rec["save_directory"], rec["filename"])
+    temp_path = base_temp + ".hls.ts.apexget" if os.path.exists(base_temp + ".hls.ts.apexget") else base_temp + ".apexget"
     if chunk:
         def _append():
             with open(temp_path, "ab") as f:
@@ -380,8 +396,23 @@ async def bridge_complete(download_id: str):
     if not rec:
         raise HTTPException(status_code=404, detail="Download not found")
     target_path = os.path.join(rec["save_directory"], rec["filename"])
+    hls_temp = target_path + ".hls.ts.apexget"
     temp_path = target_path + ".apexget"
-    if os.path.exists(temp_path):
+    if os.path.exists(hls_temp):
+        # Remux HLS TS stream to clean MP4 using ffmpeg
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-y", "-i", hls_temp, "-c", "copy", "-movflags", "+faststart", target_path,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE
+        )
+        await proc.wait()
+        try:
+            os.remove(hls_temp)
+        except Exception:
+            pass
+        if proc.returncode != 0 or not os.path.exists(target_path):
+            raise HTTPException(status_code=500, detail="FFmpeg gagal menggabungkan stream HLS")
+    elif os.path.exists(temp_path):
         os.replace(temp_path, target_path)
     final_size = os.path.getsize(target_path) if os.path.exists(target_path) else int(rec.get("downloaded_bytes") or 0)
     now_str = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -402,6 +433,138 @@ async def bridge_fail(download_id: str, error: str = Body("Browser-Bridge gagal"
     await db.update_download(download_id, {"status": "error", "error_message": error})
     await broadcast_ws({"type": "error", "download_id": download_id, "error": error})
     return {"success": True}
+
+
+@app.get("/api/downloads/{download_id}/checksum")
+async def get_download_checksum(download_id: str):
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+    file_path = os.path.join(rec["save_directory"], rec["filename"])
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="File hasil unduhan belum tersedia atau sudah dipindahkan")
+
+    def _compute():
+        md5_h = hashlib.md5()
+        sha_h = hashlib.sha256()
+        total = 0
+        with open(file_path, "rb") as f:
+            while True:
+                buf = f.read(1024 * 1024)
+                if not buf:
+                    break
+                md5_h.update(buf)
+                sha_h.update(buf)
+                total += len(buf)
+        return md5_h.hexdigest(), sha_h.hexdigest(), total
+
+    md5_hex, sha256_hex, size_bytes = await asyncio.to_thread(_compute)
+    return {"success": True, "md5": md5_hex, "sha256": sha256_hex, "size_bytes": size_bytes}
+
+
+class _LinkExtractor(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links: List[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        attr_dict = dict(attrs)
+        for key in ("href", "src", "data-src"):
+            val = attr_dict.get(key)
+            if val:
+                self.links.append(val)
+
+
+SITE_GRAB_EXTS = {
+    ".zip", ".rar", ".7z", ".tar", ".gz", ".iso", ".bz2", ".xz",
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".csv", ".epub",
+    ".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a",
+    ".exe", ".msi", ".dmg", ".apk", ".deb", ".appimage",
+    ".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".m3u8", ".mpd",
+    ".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"
+}
+
+
+@app.post("/api/site-grabber/scan")
+async def scan_site_links(req: SiteGrabReq):
+    url = _validate_url(req.url)
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    }
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=20.0) as client:
+            resp = await client.get(url, headers=headers)
+            if resp.status_code >= 400:
+                return {"success": False, "error": f"Server menolak (HTTP {resp.status_code})"}
+            html_text = resp.text
+            final_base = str(resp.url)
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+    parser = _LinkExtractor()
+    parser.feed(html_text)
+    # Also scan inline URLs for media/archives
+    extra_urls = re.findall(r'https?://[^\s"\'<>\\)]+', html_text)
+
+    seen = set()
+    items = []
+    for raw in parser.links + extra_urls:
+        abs_url = urljoin(final_base, raw.strip())
+        if not abs_url.startswith(("http://", "https://")) or abs_url in seen:
+            continue
+        parsed = urlparse(abs_url)
+        fname = os.path.basename(unquote(parsed.path))
+        ext = os.path.splitext(fname)[1].lower()
+        if ext not in SITE_GRAB_EXTS:
+            continue
+        seen.add(abs_url)
+        cat = "Images" if ext in (".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg") else detect_category(fname)
+        items.append({
+            "url": abs_url,
+            "filename": fname or "file" + ext,
+            "ext": ext,
+            "category": cat
+        })
+
+    return {"success": True, "count": len(items), "items": items[:300]}
+
+
+@app.get("/api/settings/autostart")
+async def get_autostart_status():
+    if os.name != "nt":
+        return {"supported": False, "enabled": False}
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_READ) as key:
+            val, _ = winreg.QueryValueEx(key, "ApexGet")
+            return {"supported": True, "enabled": bool(val)}
+    except FileNotFoundError:
+        return {"supported": True, "enabled": False}
+    except Exception:
+        return {"supported": True, "enabled": False}
+
+
+@app.post("/api/settings/autostart")
+async def set_autostart_status(req: AutoStartReq):
+    if os.name != "nt":
+        return {"success": False, "message": "Hanya didukung di Windows."}
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as key:
+            if req.enabled:
+                py_exe = sys.executable
+                pyw_exe = py_exe.replace("python.exe", "pythonw.exe")
+                runner = pyw_exe if os.path.exists(pyw_exe) else py_exe
+                cmd = f'"{runner}" "{BASE_DIR / "main.py"}"'
+                winreg.SetValueEx(key, "ApexGet", 0, winreg.REG_SZ, cmd)
+            else:
+                try:
+                    winreg.DeleteValue(key, "ApexGet")
+                except FileNotFoundError:
+                    pass
+        return {"success": True, "enabled": req.enabled}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # Media Sniffer / Grabber Endpoints

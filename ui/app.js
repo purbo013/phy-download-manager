@@ -5,6 +5,21 @@ let selectedDownloadId = null;
 let currentDetailId = null;
 let ws = null;
 let probeResultData = null;
+let searchQuery = "";
+let notifyOnComplete = true;
+
+function notifyDownloadComplete(filename) {
+  if (!notifyOnComplete || !("Notification" in window)) return;
+  if (Notification.permission === "granted") {
+    new Notification("ApexGet - Unduhan Selesai", { body: filename || "File berhasil diunduh" });
+  } else if (Notification.permission !== "denied") {
+    Notification.requestPermission().then((perm) => {
+      if (perm === "granted") {
+        new Notification("ApexGet - Unduhan Selesai", { body: filename || "File berhasil diunduh" });
+      }
+    });
+  }
+}
 
 // Helpers
 function escapeHtml(str) {
@@ -137,6 +152,9 @@ function handleWsMessage(msg) {
     msg.type === "item_added" ||
     msg.type === "item_deleted"
   ) {
+    if (msg.type === "completed") {
+      notifyDownloadComplete(msg.filename);
+    }
     loadDownloads();
   }
 }
@@ -173,6 +191,12 @@ function renderTable() {
   tbody.innerHTML = "";
 
   const filtered = downloads.filter((d) => {
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      const matchName = (d.filename || "").toLowerCase().includes(q);
+      const matchUrl = (d.url || "").toLowerCase().includes(q);
+      if (!matchName && !matchUrl) return false;
+    }
     if (currentCategory === "all") return true;
     if (currentCategory === "downloading") return d.status === "downloading";
     if (currentCategory === "completed") return d.status === "completed";
@@ -428,6 +452,34 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  // Load initial notification preference
+  fetch("/api/settings")
+    .then((r) => r.json())
+    .then((cfg) => {
+      notifyOnComplete = cfg.notify_on_complete !== "false";
+    })
+    .catch(() => {});
+
+  // Search box
+  document.getElementById("searchDownloads").addEventListener("input", (e) => {
+    searchQuery = e.target.value.trim();
+    renderTable();
+  });
+
+  // Drag & Drop URL onto table area
+  const contentArea = document.querySelector(".content-area");
+  if (contentArea) {
+    contentArea.addEventListener("dragover", (e) => { e.preventDefault(); });
+    contentArea.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const dropped = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain") || "").trim();
+      if (/^https?:\/\//i.test(dropped)) {
+        document.getElementById("inputUrl").value = dropped;
+        openModal("modalAdd");
+      }
+    });
+  }
+
   // Top Toolbar Buttons
   document.getElementById("btnOpenAddModal").onclick = async () => {
     try {
@@ -439,6 +491,15 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
     } catch (e) {}
+    const urlInput = document.getElementById("inputUrl");
+    if (!urlInput.value.trim() && navigator.clipboard && navigator.clipboard.readText) {
+      try {
+        const clip = (await navigator.clipboard.readText()).trim();
+        if (/^https?:\/\//i.test(clip)) {
+          urlInput.value = clip;
+        }
+      } catch (e) {}
+    }
     openModal("modalAdd");
   };
 
@@ -648,31 +709,169 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
+  // Checksum Verifier in Detail Modal
+  let lastComputedHashes = { md5: "", sha256: "" };
+  const updateChecksumMatch = () => {
+    const exp = document.getElementById("inputExpectedHash").value.trim().toLowerCase();
+    const badge = document.getElementById("checksumMatchBadge");
+    if (!exp) {
+      badge.textContent = "";
+      return;
+    }
+    if (exp === lastComputedHashes.md5 || exp === lastComputedHashes.sha256) {
+      badge.textContent = "COCOK (Valid)";
+      badge.style.color = "var(--success)";
+    } else {
+      badge.textContent = "TIDAK COCOK";
+      badge.style.color = "var(--danger)";
+    }
+  };
+  document.getElementById("inputExpectedHash").addEventListener("input", updateChecksumMatch);
+
+  document.getElementById("btnComputeChecksum").onclick = async () => {
+    if (!currentDetailId) return;
+    const btn = document.getElementById("btnComputeChecksum");
+    btn.disabled = true;
+    btn.textContent = "Menghitung...";
+    try {
+      const res = await fetch(`/api/downloads/${currentDetailId}/checksum`);
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        alert(data.detail || "File belum selesai atau tidak ditemukan.");
+        return;
+      }
+      lastComputedHashes = { md5: data.md5, sha256: data.sha256 };
+      document.getElementById("valMd5").textContent = data.md5;
+      document.getElementById("valSha256").textContent = data.sha256;
+      document.getElementById("checksumResult").style.display = "block";
+      updateChecksumMatch();
+    } catch (e) {
+      alert("Gagal menghitung checksum: " + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Hitung Hash";
+    }
+  };
+
+  // Site Grabber Modal
+  let siteGrabItems = [];
+  const renderSiteGrabList = () => {
+    const filterCat = document.getElementById("siteGrabFilter").value;
+    const listEl = document.getElementById("siteGrabList");
+    listEl.innerHTML = "";
+    const filtered = siteGrabItems.filter(it => filterCat === "all" || it.category === filterCat);
+    document.getElementById("siteGrabCount").textContent = `${filtered.length} file`;
+    filtered.forEach((it) => {
+      const row = document.createElement("label");
+      row.style.cssText = "display:flex;align-items:center;gap:8px;cursor:pointer;padding:3px 4px;border-radius:4px;";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "site-grab-cb";
+      cb.value = it.url;
+      cb.checked = true;
+      const span = document.createElement("span");
+      span.style.cssText = "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+      span.textContent = `${it.filename} [${it.category}]`;
+      span.title = it.url;
+      row.appendChild(cb);
+      row.appendChild(span);
+      listEl.appendChild(row);
+    });
+  };
+
+  document.getElementById("btnOpenSiteGrabber").onclick = () => openModal("modalSiteGrabber");
+  document.getElementById("siteGrabFilter").onchange = renderSiteGrabList;
+  document.getElementById("btnSiteSelectAll").onclick = () => {
+    const cbs = document.querySelectorAll(".site-grab-cb");
+    const allChecked = Array.from(cbs).every(c => c.checked);
+    cbs.forEach(c => { c.checked = !allChecked; });
+  };
+
+  document.getElementById("btnScanSite").onclick = async () => {
+    const url = document.getElementById("siteGrabUrl").value.trim();
+    if (!url) return alert("Masukkan URL halaman web.");
+    const btn = document.getElementById("btnScanSite");
+    btn.disabled = true;
+    btn.textContent = "Memindai...";
+    try {
+      const res = await fetch("/api/site-grabber/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url })
+      });
+      const data = await res.json();
+      if (!data.success) {
+        alert("Gagal memindai halaman: " + (data.error || "Terjadi kesalahan"));
+        return;
+      }
+      siteGrabItems = data.items || [];
+      renderSiteGrabList();
+      document.getElementById("siteGrabControls").style.display = "flex";
+      document.getElementById("siteGrabList").style.display = "flex";
+      document.getElementById("btnSiteDownloadSelected").style.display = siteGrabItems.length ? "inline-block" : "none";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Pindai";
+    }
+  };
+
+  document.getElementById("btnSiteDownloadSelected").onclick = async () => {
+    const urls = Array.from(document.querySelectorAll(".site-grab-cb:checked")).map(c => c.value);
+    if (!urls.length) return alert("Pilih minimal 1 file untuk diunduh.");
+    await fetch("/api/downloads/batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ urls, segments: 4, auto_start: true })
+    });
+    closeModal("modalSiteGrabber");
+    loadDownloads();
+  };
+
   // Settings Modal
   document.getElementById("btnOpenSettingsModal").onclick = async () => {
-    const res = await fetch("/api/settings");
+    const [res, autoRes] = await Promise.all([
+      fetch("/api/settings"),
+      fetch("/api/settings/autostart")
+    ]);
     const cfg = await res.json();
+    const autoCfg = await autoRes.json().catch(() => ({ enabled: false }));
     document.getElementById("cfgDownloadDir").value = cfg.default_download_dir || "";
     document.getElementById("cfgMaxConcurrent").value = cfg.max_concurrent_downloads || "3";
     document.getElementById("cfgDefaultSegments").value = cfg.default_segments || "8";
     document.getElementById("cfgSpeedLimit").value = cfg.speed_limit_kbps || "0";
     document.getElementById("cfgActionComplete").value = cfg.action_on_complete || "none";
+    document.getElementById("cfgNotifyComplete").checked = cfg.notify_on_complete !== "false";
+    document.getElementById("cfgAutoStart").checked = Boolean(autoCfg.enabled);
     openModal("modalSettings");
   };
 
   document.getElementById("btnSaveSettings").onclick = async () => {
+    const notifyChecked = document.getElementById("cfgNotifyComplete").checked;
+    const autoStartChecked = document.getElementById("cfgAutoStart").checked;
+    notifyOnComplete = notifyChecked;
+    if (notifyChecked && "Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
     const newSettings = {
       default_download_dir: document.getElementById("cfgDownloadDir").value.trim(),
       max_concurrent_downloads: document.getElementById("cfgMaxConcurrent").value,
       default_segments: document.getElementById("cfgDefaultSegments").value,
       speed_limit_kbps: document.getElementById("cfgSpeedLimit").value || "0",
-      action_on_complete: document.getElementById("cfgActionComplete").value
+      action_on_complete: document.getElementById("cfgActionComplete").value,
+      notify_on_complete: notifyChecked ? "true" : "false"
     };
-    await fetch("/api/settings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newSettings)
-    });
+    await Promise.all([
+      fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newSettings)
+      }),
+      fetch("/api/settings/autostart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: autoStartChecked })
+      })
+    ]);
     closeModal("modalSettings");
     alert("Pengaturan berhasil disimpan.");
   };

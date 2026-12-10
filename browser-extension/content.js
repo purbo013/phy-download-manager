@@ -26,7 +26,7 @@ function formatBytes(bytes) {
 // ============================================
 // --- In-Page IDM Download Progress Popup ---
 // ============================================
-function showDownloadProgressPopup(downloadId, title, qualityLabel) {
+function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBridgeUrl = null, bridgeTried = false) {
   const existing = document.getElementById("apexget-download-popup");
   if (existing) existing.remove();
   const existingTray = document.getElementById("apexget-download-tray");
@@ -275,8 +275,36 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
           if (trayFill) trayFill.classList.remove("paused");
           if (statusEl) statusEl.textContent = pct >= 100 ? "Menggabungkan video & audio..." : "Sedang Mengunduh...";
         } else if (item.status === "error") {
+          const errMsg = item.error_message || "Terjadi kesalahan";
+          // Auto-fallback once to Browser-Bridge when server returns 403/Forbidden on direct/HLS URL
+          if (
+            fallbackBridgeUrl &&
+            !bridgeTried &&
+            /^https?:\/\//i.test(fallbackBridgeUrl) &&
+            (errMsg.includes("403") || errMsg.toLowerCase().includes("forbidden"))
+          ) {
+            clearInterval(popupInterval);
+            if (statusEl) {
+              statusEl.textContent = "Server 403 — beralih ke Browser Bridge...";
+              statusEl.style.color = "#d97706";
+            }
+            const cleanName = (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4";
+            chrome.runtime.sendMessage({
+              type: "BRIDGE_DOWNLOAD",
+              url: fallbackBridgeUrl,
+              filename: cleanName
+            }, (brResp) => {
+              if (brResp && brResp.success && brResp.data && brResp.data.download_id) {
+                showDownloadProgressPopup(brResp.data.download_id, title, qualityLabel + " (Bridge)", fallbackBridgeUrl, true);
+              } else if (statusEl) {
+                statusEl.textContent = "Gagal: " + errMsg;
+                statusEl.style.color = "#dc2626";
+              }
+            });
+            return;
+          }
           if (statusEl) {
-            statusEl.textContent = "Gagal: " + (item.error_message || "Terjadi kesalahan");
+            statusEl.textContent = "Gagal: " + errMsg;
             statusEl.style.color = "#dc2626";
           }
           if (btnPause) btnPause.textContent = "Coba Lagi";
@@ -433,9 +461,16 @@ function createIDMPanel(videoEl) {
             };
 
         try {
+          const bridgeFallback = opt.bridge_url ? null : (opt.direct_url || opt.stream_url || null);
           chrome.runtime.sendMessage(msgPayload, (resp) => {
             if (resp && resp.success && resp.data && resp.data.download_id) {
-              showDownloadProgressPopup(resp.data.download_id, title || document.title, opt.label);
+              showDownloadProgressPopup(
+                resp.data.download_id,
+                title || document.title,
+                opt.label,
+                bridgeFallback,
+                Boolean(opt.bridge_url)
+              );
             } else if (resp && resp.offline) {
               alert("ApexGet Desktop belum berjalan (port 9614 offline).\nSilakan jalankan Run.bat terlebih dahulu lalu coba lagi.");
             } else {
@@ -514,6 +549,15 @@ function createIDMPanel(videoEl) {
               referer: m.referer || window.location.href,
               type: "video"
             });
+            if (idx === 0 && m.kind.includes("HLS")) {
+              opts.push({
+                label: `HLS via Browser Bridge (Anti-403)`,
+                height: "BRIDGE",
+                format_id: "bridge",
+                bridge_url: m.url,
+                type: "video"
+              });
+            }
           } else {
             opts.push({
               label: meta ? `MP4 (${meta})` : `Video #${idx + 1} (Direct MP4)`,

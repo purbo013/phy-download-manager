@@ -153,11 +153,19 @@ async def run_tests():
         assert r_cmp.status_code == 200
         b_rec = await db.get_download(b_id)
         assert b_rec["status"] == "completed" and b_rec["total_bytes"] == 11
+
+        r_cs = await ac.get(f"/api/downloads/{b_id}/checksum")
+        assert r_cs.status_code == 200
+        assert r_cs.json()["md5"] == "5eb63bbbe01eeed093cb22bb8f5acdc3"
+
+        r_auto_cfg = await ac.get("/api/settings/autostart")
+        assert r_auto_cfg.status_code == 200
+
         b_file = Path(b_rec["save_directory"]) / b_rec["filename"]
         assert b_file.read_bytes() == b"hello world"
         b_file.unlink()
         await db.delete_download(b_id)
-        print("Batch, Speed Limit, and Browser-Bridge verified!")
+        print("Batch, Speed Limit, Checksum, AutoStart, and Browser-Bridge verified!")
 
     # Clean up test files & records
     for f in (target_multi, target_single):

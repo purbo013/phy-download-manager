@@ -540,10 +540,96 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       let downloadId = null;
       try {
+        const isHlsUrl = message.url.toLowerCase().split("?")[0].endsWith(".m3u8") || Boolean(message.is_hls);
         const resp = await fetch(message.url, { credentials: "include" });
         if (!resp.ok) {
           return sendResponse({ success: false, error: `Browser fetch HTTP ${resp.status}` });
         }
+
+        const ct = (resp.headers.get("content-type") || "").toLowerCase();
+        const isHls = isHlsUrl || ct.includes("mpegurl");
+
+        if (isHls) {
+          let playlistText = await resp.text();
+          let playlistUrl = resp.url || message.url;
+
+          // If master playlist, pick highest-bandwidth variant
+          if (playlistText.includes("#EXT-X-STREAM-INF")) {
+            const lines = playlistText.split(/\r?\n/);
+            let bestBw = -1;
+            let bestUrl = "";
+            for (let i = 0; i < lines.length; i++) {
+              const ln = lines[i].trim();
+              if (ln.startsWith("#EXT-X-STREAM-INF:")) {
+                const bw = parseInt((ln.match(/BANDWIDTH=(\d+)/i) || [])[1] || "0", 10);
+                for (let j = i + 1; j < lines.length; j++) {
+                  const cand = lines[j].trim();
+                  if (cand && !cand.startsWith("#")) {
+                    if (bw >= bestBw) {
+                      bestBw = bw;
+                      bestUrl = new URL(cand, playlistUrl).href;
+                    }
+                    break;
+                  }
+                }
+              }
+            }
+            if (bestUrl) {
+              const varResp = await fetch(bestUrl, { credentials: "include" });
+              if (varResp.ok) {
+                playlistText = await varResp.text();
+                playlistUrl = bestUrl;
+              }
+            }
+          }
+
+          const segUrls = [];
+          for (const rawLine of playlistText.split(/\r?\n/)) {
+            const ln = rawLine.trim();
+            if (!ln) continue;
+            if (ln.startsWith("#EXT-X-MAP:")) {
+              const m = ln.match(/URI="([^"]+)"/i);
+              if (m) segUrls.push(new URL(m[1], playlistUrl).href);
+            } else if (!ln.startsWith("#")) {
+              segUrls.push(new URL(ln, playlistUrl).href);
+            }
+          }
+
+          if (segUrls.length === 0) {
+            return sendResponse({ success: false, error: "Playlist HLS kosong atau terenkripsi." });
+          }
+
+          const initRes = await fetch(`${APEX_API}/api/bridge/init`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              url: message.url,
+              filename: message.filename || "video.mp4",
+              total_bytes: 0,
+              is_hls: true
+            })
+          });
+          const initData = await initRes.json();
+          if (!initRes.ok || !initData.download_id) {
+            return sendResponse({ success: false, error: initData.detail || "Gagal inisialisasi HLS bridge" });
+          }
+          downloadId = initData.download_id;
+          sendResponse({ success: true, data: { download_id: downloadId } });
+
+          for (const segUrl of segUrls) {
+            const segResp = await fetch(segUrl, { credentials: "include" });
+            if (!segResp.ok) throw new Error(`Segmen HLS HTTP ${segResp.status}`);
+            const buf = new Uint8Array(await segResp.arrayBuffer());
+            await fetch(`${APEX_API}/api/bridge/chunk/${downloadId}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/octet-stream" },
+              body: buf
+            });
+          }
+          await fetch(`${APEX_API}/api/bridge/complete/${downloadId}`, { method: "POST" });
+          return;
+        }
+
         const totalBytes = parseInt(resp.headers.get("content-length") || "0", 10) || 0;
         const initRes = await fetch(`${APEX_API}/api/bridge/init`, {
           method: "POST",
@@ -551,7 +637,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           body: JSON.stringify({
             url: message.url,
             filename: message.filename || "video.mp4",
-            total_bytes: totalBytes
+            total_bytes: totalBytes,
+            is_hls: false
           })
         });
         const initData = await initRes.json();
@@ -559,11 +646,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return sendResponse({ success: false, error: initData.detail || "Gagal inisialisasi bridge" });
         }
         downloadId = initData.download_id;
-        // Return download_id immediately so popup opens right away while streaming continues
         sendResponse({ success: true, data: { download_id: downloadId } });
 
         const reader = resp.body.getReader();
-        const CHUNK_TARGET = 1024 * 1024; // 1 MB buffer per POST
+        const CHUNK_TARGET = 1024 * 1024;
         let buffers = [];
         let bufferedLen = 0;
 
