@@ -43,7 +43,11 @@ def is_stream_url(url: str) -> bool:
         host = (urlparse(lower_url).hostname or "").lower()
     except Exception:
         host = ""
-    return any(host == h or host.endswith("." + h) for h in STREAM_HOSTS)
+    if host in STREAM_HOSTS:
+        return True
+    if host.startswith(("www.", "m.", "rt.")) and "." in host:
+        return host.split(".", 1)[1] in STREAM_HOSTS
+    return False
 
 
 class QueueManager:
