@@ -1,62 +1,67 @@
-/* Classic IDM Floating Video Grabber Panel */
+/* Phy Download Manager - Modern Glassmorphic Floating Grabber & Progress UI */
 .idm-video-panel {
   position: fixed !important;
   z-index: 2147483647 !important;
   display: inline-flex;
   align-items: center !important;
-  background: linear-gradient(to bottom, #eff6fc 0%, #cbe0f6 45%, #a8c8ec 50%, #c3daf5 100%) !important;
-  border: 1px solid #7398c8 !important;
-  border-radius: 2px !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
-  padding: 1px !important;
-  font-family: "Segoe UI", Tahoma, Arial, sans-serif !important;
+  background: rgba(15, 23, 42, 0.86) !important;
+  backdrop-filter: blur(12px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(160%) !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+  border-radius: 9999px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  padding: 3px 6px 3px 4px !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
   user-select: none !important;
   cursor: pointer !important;
-  height: 24px !important;
+  height: 32px !important;
   box-sizing: border-box !important;
   pointer-events: auto !important;
-  opacity: 0.95;
-  transition: opacity 0.2s, filter 0.15s;
+  opacity: 0.94;
+  transition: transform 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
 }
 
 .idm-video-panel:hover {
   opacity: 1 !important;
-  filter: brightness(1.05) !important;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+  border-color: rgba(56, 189, 248, 0.55) !important;
+  box-shadow: 0 10px 28px rgba(2, 132, 199, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+  transform: translateY(-1px) !important;
 }
 
 .idm-panel-main {
   display: flex !important;
   align-items: center !important;
-  gap: 5px !important;
-  padding: 1px 6px 1px 4px !important;
+  gap: 7px !important;
+  padding: 0 8px 0 3px !important;
   height: 100% !important;
   cursor: pointer !important;
   pointer-events: auto !important;
 }
 
 .idm-panel-icon {
-  width: 14px !important;
-  height: 14px !important;
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 9999px !important;
+  background: linear-gradient(135deg, #38bdf8 0%, #2563eb 100%) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   flex-shrink: 0 !important;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.45) !important;
   pointer-events: none !important;
 }
 
 .idm-panel-icon svg {
   width: 13px !important;
   height: 13px !important;
-  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.25)) !important;
+  color: #ffffff !important;
 }
 
 .idm-panel-text {
-  font-size: 11.5px !important;
-  font-weight: 700 !important;
-  color: #173b75 !important;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85) !important;
-  letter-spacing: -0.15px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: #f8fafc !important;
+  letter-spacing: 0.1px !important;
   white-space: nowrap !important;
   pointer-events: none !important;
 }
@@ -64,58 +69,66 @@
 .idm-panel-divider {
   width: 1px !important;
   height: 14px !important;
-  background: #9ab9dc !important;
-  margin: 0 2px !important;
+  background: rgba(148, 163, 184, 0.25) !important;
+  margin: 0 3px !important;
   pointer-events: none !important;
 }
 
 .idm-panel-btn {
-  width: 16px !important;
-  height: 16px !important;
+  width: 20px !important;
+  height: 20px !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  border-radius: 2px !important;
-  border: 1px solid transparent !important;
-  color: #2b4c7e !important;
-  font-size: 11px !important;
-  font-weight: bold !important;
+  border-radius: 9999px !important;
+  border: none !important;
+  color: #94a3b8 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
   line-height: 1 !important;
   background: transparent !important;
   cursor: pointer !important;
   padding: 0 !important;
   margin: 0 1px !important;
   pointer-events: auto !important;
-  transition: background 0.15s, border 0.15s !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
 }
 
 .idm-panel-btn:hover {
-  background: linear-gradient(to bottom, #ffffff, #d8e8f8) !important;
-  border-color: #8daed6 !important;
+  background: rgba(148, 163, 184, 0.2) !important;
+  color: #ffffff !important;
 }
 
 .idm-panel-btn.close:hover {
-  background: #e81123 !important;
+  background: rgba(239, 68, 68, 0.85) !important;
   color: #ffffff !important;
-  border-color: #c90e1e !important;
 }
 
 /* Quality Dropdown Menu */
 .idm-quality-menu {
   position: absolute !important;
-  top: 26px !important;
+  top: 38px !important;
   right: 0 !important;
-  background: #ffffff !important;
-  border: 1px solid #7398c8 !important;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
-  border-radius: 2px !important;
-  min-width: 220px !important;
+  background: rgba(15, 23, 42, 0.96) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6) !important;
+  border-radius: 12px !important;
+  min-width: 250px !important;
+  max-width: 320px !important;
   display: none;
   flex-direction: column !important;
   z-index: 2147483647 !important;
-  font-family: "Segoe UI", Tahoma, Arial, sans-serif !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
   overflow: hidden !important;
   pointer-events: auto !important;
+  animation: idmMenuFade 0.16s ease-out !important;
+}
+
+@keyframes idmMenuFade {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .idm-quality-menu.show {
@@ -123,54 +136,66 @@
 }
 
 .idm-quality-header {
-  background: #f0f4f9 !important;
-  padding: 6px 10px !important;
-  font-size: 11px !important;
+  background: rgba(30, 41, 59, 0.85) !important;
+  padding: 9px 12px !important;
+  font-size: 11.5px !important;
   font-weight: 700 !important;
-  color: #2b4c7e !important;
-  border-bottom: 1px solid #d8e2ed !important;
+  color: #e2e8f0 !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16) !important;
   display: flex !important;
   justify-content: space-between !important;
   align-items: center !important;
 }
 
+.idm-quality-list {
+  max-height: 280px !important;
+  overflow-y: auto !important;
+}
+
 .idm-quality-item {
-  padding: 7px 12px !important;
-  font-size: 11.5px !important;
-  color: #1a1a1a !important;
+  padding: 9px 12px !important;
+  font-size: 12px !important;
+  color: #f1f5f9 !important;
   cursor: pointer !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  border-bottom: 1px solid #f2f2f2 !important;
-  transition: background 0.1s, color 0.1s !important;
+  gap: 8px !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.08) !important;
+  transition: background 0.14s ease, color 0.14s ease !important;
   pointer-events: auto !important;
 }
 
+.idm-quality-item:last-child {
+  border-bottom: none !important;
+}
+
 .idm-quality-item:hover {
-  background: #2574d6 !important;
+  background: rgba(56, 189, 248, 0.18) !important;
   color: #ffffff !important;
 }
 
 .idm-quality-badge {
   font-size: 10px !important;
-  font-weight: 600 !important;
-  padding: 1px 5px !important;
-  border-radius: 3px !important;
-  background: #e2e8f0 !important;
-  color: #334155 !important;
+  font-weight: 700 !important;
+  padding: 2px 7px !important;
+  border-radius: 9999px !important;
+  background: rgba(56, 189, 248, 0.15) !important;
+  color: #38bdf8 !important;
+  border: 1px solid rgba(56, 189, 248, 0.3) !important;
+  flex-shrink: 0 !important;
 }
 
 .idm-quality-item:hover .idm-quality-badge {
-  background: rgba(255, 255, 255, 0.3) !important;
+  background: #0284c7 !important;
   color: #ffffff !important;
+  border-color: #38bdf8 !important;
 }
 
-/* Loading spinner in menu */
 .idm-quality-loading {
-  padding: 12px !important;
-  font-size: 11px !important;
-  color: #64748b !important;
+  padding: 14px 12px !important;
+  font-size: 11.5px !important;
+  color: #94a3b8 !important;
   text-align: center !important;
   display: flex !important;
   align-items: center !important;
@@ -179,37 +204,39 @@
 }
 
 /* ========================================= */
-/* --- IDM Download Progress Dialog Popup --- */
+/* --- Modern Download Progress Dialog ---   */
 /* ========================================= */
 .idm-popup-overlay {
   position: fixed !important;
-  bottom: 24px !important;
-  right: 24px !important;
-  width: 380px !important;
-  background: #f4f6f9 !important;
-  border: 1px solid #5d87b9 !important;
-  border-radius: 4px !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5) !important;
+  bottom: 20px !important;
+  right: 20px !important;
+  width: 390px !important;
+  background: rgba(15, 23, 42, 0.96) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65) !important;
   z-index: 2147483647 !important;
-  font-family: "Segoe UI", Tahoma, Arial, sans-serif !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
   display: flex !important;
   flex-direction: column !important;
   user-select: none !important;
   pointer-events: auto !important;
-  animation: idmPopIn 0.25s ease-out !important;
+  animation: idmPopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 @keyframes idmPopIn {
-  from { transform: translateY(20px) scale(0.95); opacity: 0; }
+  from { transform: translateY(18px) scale(0.96); opacity: 0; }
   to { transform: translateY(0) scale(1); opacity: 1; }
 }
 
 .idm-popup-header {
-  background: linear-gradient(to bottom, #dbe9f9 0%, #b5d3f5 100%) !important;
-  border-bottom: 1px solid #7398c8 !important;
-  padding: 6px 10px !important;
+  background: rgba(30, 41, 59, 0.85) !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.15) !important;
+  padding: 10px 14px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
@@ -218,10 +245,10 @@
 .idm-popup-title {
   display: flex !important;
   align-items: center !important;
-  gap: 6px !important;
-  font-size: 11.5px !important;
+  gap: 8px !important;
+  font-size: 12px !important;
   font-weight: 700 !important;
-  color: #173b75 !important;
+  color: #f8fafc !important;
 }
 
 .idm-popup-header-btns {
@@ -234,111 +261,119 @@
 .idm-popup-close {
   background: transparent !important;
   border: none !important;
-  color: #475569 !important;
-  font-size: 14px !important;
+  color: #94a3b8 !important;
+  font-size: 15px !important;
   line-height: 1 !important;
   cursor: pointer !important;
-  padding: 2px 6px !important;
-  border-radius: 3px !important;
-  font-weight: bold !important;
+  width: 24px !important;
+  height: 24px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 6px !important;
+  font-weight: 600 !important;
+  transition: background 0.15s, color 0.15s !important;
 }
 
 .idm-popup-min:hover {
-  background: rgba(255, 255, 255, 0.6) !important;
-  color: #0f172a !important;
+  background: rgba(148, 163, 184, 0.2) !important;
+  color: #ffffff !important;
 }
 
 .idm-popup-close:hover {
-  background: rgba(232, 17, 35, 0.12) !important;
-  color: #e81123 !important;
+  background: rgba(239, 68, 68, 0.22) !important;
+  color: #f87171 !important;
 }
 
 .idm-popup-body {
-  padding: 12px 14px !important;
+  padding: 14px 16px !important;
   display: flex !important;
   flex-direction: column !important;
-  gap: 10px !important;
+  gap: 12px !important;
 }
 
 .idm-popup-fileinfo {
   display: flex !important;
   flex-direction: column !important;
-  gap: 2px !important;
+  gap: 4px !important;
 }
 
 .idm-popup-filename {
-  font-size: 11.5px !important;
-  font-weight: 700 !important;
-  color: #1e293b !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  color: #f8fafc !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
 }
 
 .idm-popup-statusline {
-  font-size: 11px !important;
-  color: #64748b !important;
+  font-size: 11.5px !important;
+  color: #94a3b8 !important;
   display: flex !important;
   justify-content: space-between !important;
+  align-items: center !important;
 }
 
-/* Progress bar container */
+/* Progress bar */
 .idm-popup-progressbar-bg {
   width: 100% !important;
-  height: 16px !important;
-  background: #e2e8f0 !important;
-  border: 1px solid #94a3b8 !important;
-  border-radius: 2px !important;
+  height: 8px !important;
+  background: rgba(51, 65, 85, 0.8) !important;
+  border-radius: 9999px !important;
   overflow: hidden !important;
   position: relative !important;
 }
 
 .idm-popup-progressbar-fill {
   height: 100% !important;
-  background: linear-gradient(to bottom, #60a5fa 0%, #2563eb 100%) !important;
+  background: linear-gradient(90deg, #38bdf8 0%, #3b82f6 50%, #6366f1 100%) !important;
   width: 0%;
+  border-radius: 9999px !important;
   transition: width 0.3s ease !important;
 }
 
 .idm-popup-progressbar-fill.completed {
-  background: linear-gradient(to bottom, #4ade80 0%, #16a34a 100%) !important;
+  background: linear-gradient(90deg, #34d399 0%, #10b981 100%) !important;
 }
 
 .idm-popup-progressbar-fill.paused {
-  background: linear-gradient(to bottom, #fbbf24 0%, #d97706 100%) !important;
+  background: linear-gradient(90deg, #fbbf24 0%, #f59e0b 100%) !important;
 }
 
-/* Metrics Table */
+/* Metrics Cards */
 .idm-popup-metrics {
   display: grid !important;
   grid-template-columns: 1fr 1fr !important;
-  gap: 6px 12px !important;
-  background: #ffffff !important;
-  border: 1px solid #cbd5e1 !important;
-  padding: 8px 10px !important;
-  border-radius: 3px !important;
-  font-size: 10.5px !important;
+  gap: 8px 12px !important;
+  background: rgba(30, 41, 59, 0.65) !important;
+  border: 1px solid rgba(148, 163, 184, 0.14) !important;
+  padding: 10px 12px !important;
+  border-radius: 10px !important;
+  font-size: 11px !important;
 }
 
 .idm-metric-item {
   display: flex !important;
   flex-direction: column !important;
+  gap: 2px !important;
 }
 
 .idm-metric-label {
-  color: #64748b !important;
-  font-size: 9.5px !important;
-  font-weight: 600 !important;
+  color: #94a3b8 !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
 }
 
 .idm-metric-val {
-  color: #0f172a !important;
-  font-weight: 700 !important;
+  color: #f1f5f9 !important;
+  font-weight: 600 !important;
 }
 
 .idm-popup-footer {
-  padding: 8px 14px 10px 14px !important;
-  border-top: 1px solid #e2e8f0 !important;
+  padding: 10px 16px 12px 16px !important;
+  border-top: 1px solid rgba(148, 163, 184, 0.12) !important;
+  background: rgba(15, 23, 42, 0.5) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: flex-end !important;
@@ -346,36 +381,50 @@
 }
 
 .idm-btn {
-  padding: 5px 12px !important;
-  border-radius: 3px !important;
-  font-size: 11px !important;
+  padding: 6px 13px !important;
+  border-radius: 8px !important;
+  font-size: 11.5px !important;
   font-weight: 600 !important;
   cursor: pointer !important;
-  border: 1px solid #7398c8 !important;
-  background: linear-gradient(to bottom, #eff6fc 0%, #cbe0f6 100%) !important;
-  color: #173b75 !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+  background: rgba(30, 41, 59, 0.9) !important;
+  color: #e2e8f0 !important;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s !important;
 }
 
 .idm-btn:hover {
-  filter: brightness(1.05) !important;
+  background: rgba(51, 65, 85, 0.95) !important;
+  border-color: rgba(148, 163, 184, 0.45) !important;
 }
 
 .idm-btn.primary {
-  background: #2563eb !important;
-  border-color: #1d4ed8 !important;
+  background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
+  border-color: rgba(56, 189, 248, 0.4) !important;
   color: #ffffff !important;
 }
 
+.idm-btn.primary:hover {
+  filter: brightness(1.1) !important;
+}
+
 .idm-btn.warning {
-  background: linear-gradient(to bottom, #fef3c7 0%, #fde68a 100%) !important;
-  border-color: #d97706 !important;
-  color: #92400e !important;
+  background: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  color: #fbbf24 !important;
+}
+
+.idm-btn.warning:hover {
+  background: rgba(245, 158, 11, 0.26) !important;
 }
 
 .idm-btn.danger {
-  background: linear-gradient(to bottom, #fee2e2 0%, #fecaca 100%) !important;
-  border-color: #dc2626 !important;
-  color: #991b1b !important;
+  background: rgba(239, 68, 68, 0.16) !important;
+  border-color: rgba(239, 68, 68, 0.45) !important;
+  color: #f87171 !important;
+}
+
+.idm-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.28) !important;
 }
 
 /* Minimized Tray Stack (Bottom-Right) */
@@ -395,69 +444,74 @@
   position: relative !important;
   display: none;
   align-items: center !important;
-  gap: 8px !important;
-  background: linear-gradient(to bottom, #eff6fc 0%, #cbe0f6 100%) !important;
-  border: 1px solid #5d87b9 !important;
-  border-radius: 20px !important;
-  padding: 6px 12px !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
-  font-family: "Segoe UI", Tahoma, Arial, sans-serif !important;
+  gap: 10px !important;
+  background: rgba(15, 23, 42, 0.94) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+  border-radius: 9999px !important;
+  padding: 7px 14px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
   cursor: pointer !important;
   user-select: none !important;
   pointer-events: auto !important;
-  max-width: 260px !important;
+  max-width: 270px !important;
+  transition: transform 0.15s ease, border-color 0.15s ease !important;
 }
 
 .idm-tray-pill:hover {
-  filter: brightness(1.04) !important;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5) !important;
+  border-color: rgba(56, 189, 248, 0.6) !important;
+  transform: translateY(-1px) !important;
 }
 
 .idm-tray-info {
   display: flex !important;
   flex-direction: column !important;
-  gap: 2px !important;
-  min-width: 110px !important;
-  max-width: 170px !important;
+  gap: 3px !important;
+  min-width: 120px !important;
+  max-width: 180px !important;
 }
 
 .idm-tray-top {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 6px !important;
+  gap: 8px !important;
   font-size: 11px !important;
   font-weight: 700 !important;
-  color: #173b75 !important;
+  color: #f8fafc !important;
 }
 
 .idm-tray-title {
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
-  font-weight: 600 !important;
-  font-size: 10.5px !important;
+  font-weight: 500 !important;
+  font-size: 11px !important;
+  color: #cbd5e1 !important;
 }
 
 .idm-tray-bar-bg {
   width: 100% !important;
-  height: 5px !important;
-  background: #cbd5e1 !important;
-  border-radius: 3px !important;
+  height: 4px !important;
+  background: rgba(51, 65, 85, 0.85) !important;
+  border-radius: 9999px !important;
   overflow: hidden !important;
 }
 
 .idm-tray-bar-fill {
   height: 100% !important;
   width: 0%;
-  background: #2563eb !important;
+  background: linear-gradient(90deg, #38bdf8 0%, #3b82f6 100%) !important;
+  border-radius: 9999px !important;
   transition: width 0.3s ease !important;
 }
 
 .idm-tray-bar-fill.completed {
-  background: #16a34a !important;
+  background: #10b981 !important;
 }
 
 .idm-tray-bar-fill.paused {
-  background: #d97706 !important;
+  background: #f59e0b !important;
 }

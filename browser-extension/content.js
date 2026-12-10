@@ -503,17 +503,13 @@ function createIDMPanel(videoEl) {
   panel.innerHTML = `
     <div class="idm-panel-main" title="Unduh video ini dengan Phy Download Manager">
       <div class="idm-panel-icon">
-        <svg viewBox="0 0 16 16" fill="none">
-          <defs>
-            <linearGradient id="idmGreenGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#4ade80" />
-              <stop offset="100%" stop-color="#16a34a" />
-            </linearGradient>
-          </defs>
-          <polygon points="3,2 14,8 3,14" fill="url(#idmGreenGrad)" stroke="#15803d" stroke-width="1.2" stroke-linejoin="round" />
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 4v11"></path>
+          <polyline points="7 11 12 16 17 11"></polyline>
+          <path d="M5 20h14"></path>
         </svg>
       </div>
-      <span class="idm-panel-text">Download this video</span>
+      <span class="idm-panel-text">Download</span>
     </div>
     <div class="idm-panel-divider"></div>
     <button class="idm-panel-btn help" title="Bantuan / Informasi">?</button>
