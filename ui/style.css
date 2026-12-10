@@ -483,10 +483,20 @@ tbody tr.selected {
 
 .progress-container {
   width: 100%;
-  max-width: 158px;
+  max-width: 176px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
+}
+
+.progress-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.65rem;
+  color: #93c5fd;
+  line-height: 1.1;
+  font-weight: 500;
 }
 
 .progress-bar-bg {

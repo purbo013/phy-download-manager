@@ -400,6 +400,7 @@ function getRowHTML(d, rowNum) {
     <td>${formatBytes(d.total_bytes || d.downloaded_bytes)}</td>
     <td>
       <div class="progress-container">
+        ${d.status === "downloading" ? `<div class="progress-meta"><span>${escapeHtml(speedText)}</span><span>Sisa: ${escapeHtml(etaText)}</span></div>` : ""}
         <div class="progress-bar-bg">
           <div class="progress-bar-fill ${d.status}" style="width: ${percent}%;"></div>
         </div>
@@ -410,8 +411,6 @@ function getRowHTML(d, rowNum) {
         ${d.status === "error" && safeError ? `<div style="font-size: 0.68rem; color: var(--danger); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px;" title="${safeError}">${safeError}</div>` : ""}
       </div>
     </td>
-    <td>${d.status === "downloading" ? speedText : "-"}</td>
-    <td>${d.status === "downloading" ? etaText : "-"}</td>
     <td><span class="category-pill">${escapeHtml(d.category || "Other")}</span></td>
     <td style="color: var(--text-muted); font-size: 0.74rem;" title="${escapeHtml(d.created_at || "")}">${escapeHtml(formatDateShort(d.created_at))}</td>
     <td>
