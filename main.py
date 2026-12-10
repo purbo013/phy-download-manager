@@ -98,8 +98,31 @@ def run_standalone_desktop(url: str, port: int):
             try:
                 win.show()
                 win.restore()
-            except Exception:
-                pass
+                win.on_top = True
+                if os.name == "nt":
+                    import ctypes
+                    user32 = ctypes.windll.user32
+                    hwnd = user32.FindWindowW(None, "Phy Download Manager")
+                    if hwnd:
+                        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                        user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002)  # HWND_TOPMOST
+                        user32.SetForegroundWindow(hwnd)
+                        user32.BringWindowToTop(hwnd)
+
+                def _release_topmost():
+                    time.sleep(0.25)
+                    try:
+                        win.on_top = False
+                        if os.name == "nt":
+                            hwnd2 = ctypes.windll.user32.FindWindowW(None, "Phy Download Manager")
+                            if hwnd2:
+                                ctypes.windll.user32.SetWindowPos(hwnd2, -2, 0, 0, 0, 0, 0x0001 | 0x0002)  # HWND_NOTOPMOST
+                    except Exception:
+                        pass
+
+                threading.Thread(target=_release_topmost, daemon=True).start()
+            except Exception as e:
+                log_error("Main", f"show_main_window error: {e}", exc=e)
         else:
             open_browser_fallback(url)
 
