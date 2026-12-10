@@ -163,8 +163,10 @@ class QueueManager:
         initial_name = filename or f"file_{download_id}"
         category = "Videos" if stream_flag else detect_category(initial_name)
 
-        if settings.get("auto_categorize", "true") == "true" and not save_dir:
-            target_dir = os.path.join(target_dir, category)
+        sort_enabled = settings.get("sort_by_file_type", settings.get("auto_categorize", "true")) == "true"
+        if sort_enabled and not save_dir:
+            folder_name = "Video" if category == "Videos" else category
+            target_dir = os.path.join(target_dir, folder_name)
 
         record = {
             "id": download_id,

@@ -25,7 +25,7 @@ DB_PATH = DATA_DIR / "downloads.db"
 
 def _resolve_default_download_dir() -> Path:
     if getattr(sys, "frozen", False) and not (BASE_DIR / "portable.flag").exists():
-        return Path.home() / "Downloads" / "PhyDownloadManager"
+        return Path.home() / "Downloads" / "PhyDownloads"
     return BASE_DIR / "downloads"
 
 CATEGORIES = {
