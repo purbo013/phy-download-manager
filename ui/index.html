@@ -16,8 +16,8 @@
         <polyline points="7 10 12 15 17 10"></polyline>
         <line x1="12" y1="15" x2="12" y2="3"></line>
       </svg>
-      <span>Phy Download Manager</span>
-      <span class="brand-badge">PORTABLE v<span id="versionText">1.0.0</span></span>
+      <span>Phy DM</span>
+      <span class="brand-badge">v<span id="versionText">1.0.0</span></span>
     </div>
 
     <div class="tool-actions">
@@ -27,14 +27,14 @@
           <line x1="12" y1="8" x2="12" y2="16"></line>
           <line x1="8" y1="12" x2="16" y2="12"></line>
         </svg>
-        <span>Tambah URL</span>
+        <span>Tambah</span>
       </button>
 
       <button class="btn-tool" id="btnResumeSelected" title="Lanjutkan Unduhan Terpilih">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polygon points="5 3 19 12 5 21 5 3"></polygon>
         </svg>
-        <span>Lanjutkan</span>
+        <span>Mulai</span>
       </button>
 
       <button class="btn-tool" id="btnPauseSelected" title="Jeda Unduhan Terpilih">
@@ -51,7 +51,7 @@
           <line x1="10" y1="15" x2="10" y2="9"></line>
           <line x1="14" y1="15" x2="14" y2="9"></line>
         </svg>
-        <span>Jeda Semua</span>
+        <span>Jeda All</span>
       </button>
 
       <button class="btn-tool" id="btnResumeAll" title="Lanjutkan Semua Unduhan">
@@ -59,7 +59,7 @@
           <circle cx="12" cy="12" r="10"></circle>
           <polygon points="10 8 16 12 10 16 10 8"></polygon>
         </svg>
-        <span>Mulai Semua</span>
+        <span>Mulai All</span>
       </button>
 
       <button class="btn-tool danger" id="btnDeleteSelected" title="Hapus Unduhan Terpilih">
@@ -88,10 +88,10 @@
           <line x1="2" y1="12" x2="22" y2="12"></line>
           <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
         </svg>
-        <span>Site Grabber</span>
+        <span>Site</span>
       </button>
 
-      <input type="text" id="searchDownloads" class="form-control" placeholder="Cari file / URL..." style="width: 170px; height: 32px; padding: 4px 10px; font-size: 0.78rem; margin: 0 4px;">
+      <input type="text" id="searchDownloads" class="form-control" placeholder="Cari file..." style="flex: 1; min-width: 100px; max-width: 170px; height: 32px; padding: 4px 10px; font-size: 0.76rem; margin: 0 2px; border-radius: 9999px;">
 
       <button class="btn-tool" id="btnOpenBrowserModal" title="Inject / Pasang Ekstensi ke Browser Pilihan">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -107,7 +107,7 @@
           <circle cx="12" cy="12" r="3"></circle>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
         </svg>
-        <span>Pengaturan</span>
+        <span>Setelan</span>
       </button>
 
       <button class="btn-tool" id="btnOpenUpdaterModal" title="Periksa Pembaruan Portable">
@@ -116,7 +116,7 @@
           <polyline points="1 20 1 14 7 14"></polyline>
           <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
         </svg>
-        <span>Pembaruan</span>
+        <span>Update</span>
       </button>
     </div>
   </header>
@@ -209,15 +209,15 @@
         <table>
           <thead>
             <tr>
-              <th style="width: 30px;">#</th>
+              <th style="width: 34px;">#</th>
               <th>Nama File</th>
-              <th>Ukuran</th>
-              <th>Status / Progres</th>
-              <th>Kecepatan</th>
-              <th>Sisa Waktu</th>
-              <th>Kategori</th>
-              <th>Tanggal</th>
-              <th>Aksi</th>
+              <th style="width: 78px;">Ukuran</th>
+              <th style="width: 146px;">Status / Progres</th>
+              <th style="width: 82px;">Kecepatan</th>
+              <th style="width: 64px;">Sisa</th>
+              <th style="width: 88px;">Kategori</th>
+              <th style="width: 120px;">Tanggal</th>
+              <th style="width: 118px;">Aksi</th>
             </tr>
           </thead>
           <tbody id="downloadTableBody">

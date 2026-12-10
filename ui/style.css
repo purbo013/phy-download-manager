@@ -20,8 +20,27 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   user-select: none;
+}
+
+/* Modern Slim Dark Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
 }
 
 body {
@@ -35,31 +54,34 @@ body {
 
 /* --- Top Toolbar --- */
 .toolbar {
-  height: 64px;
+  height: 58px;
   background-color: var(--bg-sidebar);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
-  gap: 12px;
+  padding: 0 12px;
+  gap: 8px;
+  overflow: hidden;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-weight: 700;
-  font-size: 1.1rem;
+  font-size: 0.98rem;
   color: var(--primary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .brand-badge {
-  font-size: 0.65rem;
+  font-size: 0.62rem;
   background: var(--primary-light);
   color: var(--primary);
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: 9999px;
   font-weight: 600;
   border: 1px solid rgba(59, 130, 246, 0.3);
 }
@@ -67,7 +89,10 @@ body {
 .tool-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 0;
 }
 
 .btn-tool {
@@ -79,11 +104,13 @@ body {
   background: transparent;
   border: 1px solid transparent;
   color: var(--text-main);
-  padding: 6px 12px;
+  padding: 5px 8px;
   border-radius: var(--radius);
   cursor: pointer;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.15s ease;
 }
 
@@ -126,12 +153,14 @@ body {
 
 /* --- Sidebar --- */
 .sidebar {
-  width: 220px;
+  width: 196px;
+  flex-shrink: 0;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  overflow-y: auto;
 }
 
 .sidebar-menu {
@@ -228,35 +257,40 @@ body {
 /* --- Table Container --- */
 .table-wrapper {
   flex: 1;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
 }
 
 thead {
   position: sticky;
   top: 0;
   background: var(--bg-sidebar);
-  border-bottom: 2px solid var(--border);
+  border-bottom: 1px solid var(--border);
   z-index: 10;
 }
 
 th {
-  padding: 10px 14px;
+  padding: 9px 10px;
   color: var(--text-muted);
   font-weight: 600;
+  font-size: 0.74rem;
   white-space: nowrap;
 }
 
 td {
-  padding: 10px 14px;
-  border-bottom: 1px solid rgba(51, 65, 85, 0.4);
+  padding: 9px 10px;
+  border-bottom: 1px solid rgba(51, 65, 85, 0.35);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 tbody tr:hover {
@@ -271,11 +305,16 @@ tbody tr.selected {
 .file-name-cell {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-weight: 500;
-  max-width: 280px;
+  width: 100%;
+  overflow: hidden;
+}
+
+.file-name-cell span {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .file-name-cell svg {
@@ -284,7 +323,8 @@ tbody tr.selected {
 }
 
 .progress-container {
-  width: 140px;
+  width: 100%;
+  max-width: 140px;
   display: flex;
   flex-direction: column;
   gap: 4px;
