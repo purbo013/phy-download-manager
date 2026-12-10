@@ -60,15 +60,33 @@ function formatETA(downloaded, total, speed) {
   return `${hours}j ${minutes % 60}m`;
 }
 
-function openPlayerModal(id, filename = "") {
+async function openPlayerModal(id, filename = "") {
+  const streamUrl = `/api/downloads/${encodeURIComponent(id)}/stream`;
+  try {
+    const check = await fetch(streamUrl, { method: "HEAD" });
+    if (!check.ok) {
+      alert("File tidak dapat diputar karena sudah tidak ada di folder penyimpanan (mungkin sudah dipindahkan atau dihapus).");
+      return;
+    }
+  } catch (e) {
+    alert("Gagal memeriksa file media: " + e.message);
+    return;
+  }
+
   const player = document.getElementById("builtInPlayer");
   const unmuteBtn = document.getElementById("btnUnmutePlayer");
   const titleEl = document.getElementById("playerTitle");
   titleEl.textContent = filename || "Pemutar Media";
   unmuteBtn.style.display = "none";
   player.muted = false;
-  player.src = `/api/downloads/${encodeURIComponent(id)}/stream`;
+  player.onerror = null;
+  player.src = streamUrl;
   openModal("modalPlayer");
+
+  player.onerror = () => {
+    closePlayerModal();
+    alert("File media tidak dapat diputar atau format tidak didukung.");
+  };
 
   if (!filename || filename === "Memutar Media...") {
     fetch("/api/downloads")
@@ -107,6 +125,8 @@ function openPlayerModal(id, filename = "") {
 function closePlayerModal() {
   const player = document.getElementById("builtInPlayer");
   const unmuteBtn = document.getElementById("btnUnmutePlayer");
+  player.onerror = null;
+  player.onloadeddata = null;
   player.pause();
   player.removeAttribute("src");
   player.load();
