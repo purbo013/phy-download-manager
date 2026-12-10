@@ -7,7 +7,7 @@ let ws = null;
 let probeResultData = null;
 let searchQuery = "";
 let notifyOnComplete = true;
-let doubleClickAction = localStorage.getItem("phy_dblclick") || "detail";
+let doubleClickAction = localStorage.getItem("phy_dblclick") || "open";
 let contextTargetId = null;
 
 function notifyDownloadComplete(filename) {
@@ -470,6 +470,10 @@ async function actionOpenFolder(id) {
 
 async function actionOpenFile(id) {
   const item = downloads.find((d) => d.id === id);
+  if (item && item.status !== "completed") {
+    openDetailModal(id);
+    return;
+  }
   if (item && (item.category === "Videos" || item.category === "Music")) {
     openPlayerModal(item.id, item.filename);
     return;
