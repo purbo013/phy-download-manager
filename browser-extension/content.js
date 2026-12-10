@@ -359,10 +359,11 @@ function resolveVideoUrl(videoEl) {
 
   if (!videoEl) return href;
 
-  // On Instagram feed/profile, find the specific post/reel permalink around this video
+  // On Instagram feed/profile, find the specific post/reel permalink around THIS video only
   if (host.includes("instagram.com") && !/\/(p|reel|reels|tv)\//.test(window.location.pathname)) {
     let el = videoEl.closest("article") || videoEl.closest("div[role='presentation']") || videoEl.parentElement;
     for (let depth = 0; el && depth < 6; depth++) {
+      if (el === document.body || el === document.documentElement || el.querySelectorAll("video").length > 1) break;
       const link = el.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/tv/"]');
       if (link && link.href) return link.href;
       el = el.parentElement;
@@ -378,10 +379,11 @@ function resolveVideoUrl(videoEl) {
     }
   }
 
-  // On TikTok feed/profile, find the specific video link
+  // On TikTok feed/profile, find the specific video link ONLY within this single video's card
   if (host.includes("tiktok.com") && !window.location.pathname.includes("/video/")) {
     let el = videoEl.closest('[data-e2e="recommend-list-item-container"], [data-e2e="browse-video"], article') || videoEl.parentElement;
-    for (let depth = 0; el && depth < 10; depth++) {
+    for (let depth = 0; el && depth < 8; depth++) {
+      if (el === document.body || el === document.documentElement || el.querySelectorAll("video").length > 1) break;
       const link = el.querySelector('a[href*="/video/"]');
       if (link && link.href) return link.href;
       el = el.parentElement;
@@ -398,10 +400,11 @@ function resolveVideoTitle(videoEl) {
     // 1. Check direct video attributes
     const directLabel = videoEl.getAttribute("title") || videoEl.getAttribute("aria-label") || "";
 
-    // 2. TikTok: walk up up to 12 ancestors to find the post container with author + caption
+    // 2. TikTok: walk up within this single video's card only (stop before body or multi-video containers)
     if (host.includes("tiktok.com")) {
       let el = videoEl.parentElement;
-      for (let depth = 0; el && depth < 12; depth++) {
+      for (let depth = 0; el && depth < 10; depth++) {
+        if (el === document.body || el === document.documentElement || el.querySelectorAll("video").length > 1) break;
         const authorEl = el.querySelector(
           '[data-e2e="video-author-uniqueid"], [data-e2e="browse-username"], [data-e2e="feed-card-author-name"], h3[data-e2e], a[href^="/@"]'
         );
