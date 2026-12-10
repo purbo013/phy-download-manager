@@ -620,6 +620,15 @@ tbody tr.selected {
   color: var(--danger);
 }
 
+.btn-icon.danger-solid {
+  color: #f87171;
+}
+
+.btn-icon.danger-solid:hover {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
 /* --- Modals --- */
 .modal-overlay {
   position: fixed;
