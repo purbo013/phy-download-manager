@@ -41,6 +41,7 @@ async def run_tests():
         "url": "https://raw.githubusercontent.com/git/git/master/git.c",
         "filename": "test_multi_512k.bin",
         "save_directory": str(PROJECT_DIR / "downloads"),
+        "status": "paused",
         "segments_count": 4
     })
     rec = await db.get_download("test_multi")
@@ -96,6 +97,7 @@ async def run_tests():
         "url": "https://speed.cloudflare.com/__down?bytes=102400",
         "filename": "test_single.bin",
         "save_directory": str(PROJECT_DIR / "downloads"),
+        "status": "paused",
         "segments_count": 4
     })
     rec_single = await db.get_download("test_single")

@@ -5,6 +5,16 @@ let cachedProbeResults = {};
 let activePopupDownloadId = null;
 let popupInterval = null;
 
+function escapeHtml(str) {
+  if (str === null || str === undefined) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return "0 B";
   const k = 1024;
@@ -30,6 +40,8 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
   const popup = document.createElement("div");
   popup.id = "apexget-download-popup";
   popup.className = "idm-popup-overlay";
+  const safeTitle = escapeHtml(title || "Video");
+  const safeQuality = escapeHtml(qualityLabel || "");
   popup.innerHTML = `
     <div class="idm-popup-header">
       <div class="idm-popup-title">
@@ -45,7 +57,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
     </div>
     <div class="idm-popup-body">
       <div class="idm-popup-fileinfo">
-        <div class="idm-popup-filename" title="${title}">${title}</div>
+        <div class="idm-popup-filename" title="${safeTitle}">${safeTitle}</div>
         <div class="idm-popup-statusline">
           <span id="idmPopupStatus">Menghubungkan...</span>
           <span id="idmPopupPercent" style="font-weight: 700; color: #2563eb;">0%</span>
@@ -69,7 +81,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
         </div>
         <div class="idm-metric-item">
           <span class="idm-metric-label">Kualitas:</span>
-          <span class="idm-metric-val">${qualityLabel}</span>
+          <span class="idm-metric-val">${safeQuality}</span>
         </div>
       </div>
     </div>
@@ -93,7 +105,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel) {
     </svg>
     <div class="idm-tray-info">
       <div class="idm-tray-top">
-        <span class="idm-tray-title">${title}</span>
+        <span class="idm-tray-title">${safeTitle}</span>
         <span id="idmTrayPercent">0%</span>
       </div>
       <div class="idm-tray-bar-bg">

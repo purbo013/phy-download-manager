@@ -585,7 +585,14 @@ class DownloadTask:
                 if not os.path.exists(self.temp_path):
                     raise Exception("File sementara tidak ditemukan setelah unduhan selesai.")
 
-                os.replace(self.temp_path, self.target_path)
+                for _attempt in range(3):
+                    try:
+                        os.replace(self.temp_path, self.target_path)
+                        break
+                    except PermissionError:
+                        if _attempt == 2:
+                            raise
+                        await asyncio.sleep(0.25)
                 final_size = os.path.getsize(self.target_path)
                 self.total_bytes = final_size
                 self.downloaded_bytes = final_size
