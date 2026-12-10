@@ -419,17 +419,41 @@ async def open_download_folder(download_id: str):
     rec = await db.get_download(download_id)
     if not rec:
         raise HTTPException(status_code=404, detail="Download not found")
-    save_dir = os.path.normpath(rec["save_directory"])
-    file_path = os.path.normpath(os.path.join(save_dir, rec["filename"]))
+    save_dir = os.path.abspath(os.path.normpath(rec["save_directory"] or DEFAULT_DOWNLOAD_DIR))
+    file_path = os.path.abspath(os.path.normpath(os.path.join(save_dir, rec["filename"])))
+
+    if not os.path.exists(save_dir):
+        fallback_dir = os.path.join(DEFAULT_DOWNLOAD_DIR, rec.get("category") or "")
+        if os.path.exists(fallback_dir):
+            save_dir = os.path.abspath(fallback_dir)
+            file_path = os.path.abspath(os.path.join(save_dir, rec["filename"]))
+        elif os.path.exists(DEFAULT_DOWNLOAD_DIR):
+            save_dir = os.path.abspath(DEFAULT_DOWNLOAD_DIR)
 
     if os.name == "nt":
-        import ctypes
-        if os.path.exists(file_path):
-            ctypes.windll.shell32.ShellExecuteW(None, "open", "explorer.exe", f'/select,"{file_path}"', None, 1)
-            return {"success": True}
-        if os.path.exists(save_dir):
-            ctypes.windll.shell32.ShellExecuteW(None, "open", save_dir, None, None, 1)
-            return {"success": True}
+        try:
+            if os.path.exists(file_path):
+                import ctypes
+                shell32 = ctypes.windll.shell32
+                ole32 = ctypes.windll.ole32
+                ole32.CoInitialize(None)
+                shell32.ILCreateFromPathW.restype = ctypes.c_void_p
+                shell32.SHOpenFolderAndSelectItems.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_ulong]
+                shell32.ILFree.argtypes = [ctypes.c_void_p]
+                pidl = shell32.ILCreateFromPathW(file_path)
+                if pidl:
+                    res = shell32.SHOpenFolderAndSelectItems(ctypes.c_void_p(pidl), 0, None, 0)
+                    shell32.ILFree(ctypes.c_void_p(pidl))
+                    if res == 0:
+                        return {"success": True}
+            if os.path.exists(save_dir):
+                os.startfile(save_dir)
+                return {"success": True}
+        except Exception as e:
+            log_error("OpenFolder", f"Gagal membuka folder {save_dir}: {e}", exc=e)
+            if os.path.exists(save_dir):
+                subprocess.Popen(["explorer.exe", save_dir])
+                return {"success": True}
     else:
         if os.path.exists(save_dir):
             subprocess.Popen(["xdg-open", save_dir])
