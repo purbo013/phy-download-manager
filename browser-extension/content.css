@@ -147,6 +147,19 @@
   align-items: center !important;
 }
 
+.idm-quality-filename {
+  background: rgba(15, 23, 42, 0.7) !important;
+  padding: 6px 12px !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  color: #38bdf8 !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  display: none;
+}
+
 .idm-quality-list {
   max-height: 280px !important;
   overflow-y: auto !important;

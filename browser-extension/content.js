@@ -519,6 +519,7 @@ function createIDMPanel(videoEl) {
         <span>Resolusi Video:</span>
         <span style="font-size: 9.5px; color: #64748b; font-weight: normal;">(Phy DM)</span>
       </div>
+      <div class="idm-quality-filename"></div>
       <div class="idm-quality-list">
         <div class="idm-quality-loading">
           <span>Memeriksa resolusi...</span>
@@ -529,6 +530,7 @@ function createIDMPanel(videoEl) {
 
   const mainBtn = panel.querySelector(".idm-panel-main");
   const menu = panel.querySelector(".idm-quality-menu");
+  const qualityFilename = panel.querySelector(".idm-quality-filename");
   const qualityList = panel.querySelector(".idm-quality-list");
   const btnClose = panel.querySelector(".idm-panel-btn.close");
   const btnHelp = panel.querySelector(".idm-panel-btn.help");
@@ -541,6 +543,14 @@ function createIDMPanel(videoEl) {
   });
 
   function populateOptions(options, title, targetUrl) {
+    if (qualityFilename) {
+      const cleanName = (title || "video").replace(/[\\/*?:"<>|]/g, "_").replace(/\s+/g, " ").trim();
+      const shortName = cleanName.length > 28 ? cleanName.slice(0, 28).trim() + "..." : cleanName;
+      const firstExt = (options[0] && options[0].ext) ? options[0].ext : "mp4";
+      qualityFilename.textContent = `${shortName}.${firstExt}`;
+      qualityFilename.title = `${cleanName}.${firstExt}`;
+      qualityFilename.style.display = "block";
+    }
     qualityList.innerHTML = "";
     options.forEach(opt => {
       const item = document.createElement("div");
