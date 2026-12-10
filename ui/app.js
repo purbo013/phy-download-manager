@@ -347,7 +347,31 @@ function getCategoryIconHTML(category) {
 
 function formatDateShort(dateStr) {
   if (!dateStr) return "-";
-  return String(dateStr).replace("T", " ").slice(0, 16);
+  const raw = String(dateStr).trim();
+  const normalized = raw.includes("T") ? raw : raw.replace(" ", "T");
+  const dt = new Date(normalized);
+  if (Number.isNaN(dt.getTime())) {
+    return raw.replace("T", " ").slice(0, 16);
+  }
+  const hh = String(dt.getHours()).padStart(2, "0");
+  const mm = String(dt.getMinutes()).padStart(2, "0");
+  const timePart = `${hh}:${mm}`;
+
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+  const diffDays = Math.round((today - target) / 86400000);
+
+  if (diffDays === 0) return `Hari ini, ${timePart}`;
+  if (diffDays === 1) return `Kemarin, ${timePart}`;
+
+  const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const day = String(dt.getDate()).padStart(2, "0");
+  const mon = months[dt.getMonth()];
+  if (dt.getFullYear() === now.getFullYear()) {
+    return `${day} ${mon}, ${timePart}`;
+  }
+  return `${day} ${mon} ${String(dt.getFullYear()).slice(-2)}, ${timePart}`;
 }
 
 function getRowHTML(d, rowNum) {
