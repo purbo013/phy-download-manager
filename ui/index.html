@@ -93,6 +93,15 @@
 
       <input type="text" id="searchDownloads" class="form-control" placeholder="Cari file / URL..." style="width: 170px; height: 32px; padding: 4px 10px; font-size: 0.78rem; margin: 0 4px;">
 
+      <button class="btn-tool" id="btnOpenBrowserModal" title="Inject / Pasang Ekstensi ke Browser Pilihan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+          <path d="M2 17l10 5 10-5"></path>
+          <path d="M2 12l10 5 10-5"></path>
+        </svg>
+        <span>Ekstensi</span>
+      </button>
+
       <button class="btn-tool" id="btnOpenSettingsModal" title="Pengaturan & Penjadwal">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"></circle>
@@ -477,6 +486,35 @@
       <div class="modal-footer">
         <button class="btn" onclick="closeModal('modalSiteGrabber')">Tutup</button>
         <button class="btn primary" id="btnSiteDownloadSelected" style="display: none;">Unduh Terpilih</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Browser Extension Injector -->
+  <div class="modal-overlay" id="modalBrowsers">
+    <div class="modal" style="width: 620px;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg>
+          <span>Inject Ekstensi / Add-on ke Browser</span>
+        </div>
+        <button class="modal-close" onclick="closeModal('modalBrowsers')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="background: var(--bg-main); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 0.78rem; display: flex; flex-direction: column; gap: 6px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+            <strong>Folder Ekstensi:</strong>
+            <div style="display: flex; gap: 6px;">
+              <button class="btn" id="btnCopyExtPath" style="padding: 3px 8px; font-size: 0.72rem;">Salin Path</button>
+              <button class="btn" id="btnOpenExtFolder" style="padding: 3px 8px; font-size: 0.72rem;">Buka Folder</button>
+            </div>
+          </div>
+          <code id="extPathText" style="color: #38bdf8; word-break: break-all; font-size: 0.73rem;">-</code>
+        </div>
+        <div id="browserListContainer" style="display: flex; flex-direction: column; gap: 8px; max-height: 290px; overflow-y: auto;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn primary" onclick="closeModal('modalBrowsers')">Tutup</button>
       </div>
     </div>
   </div>

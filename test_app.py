@@ -166,6 +166,10 @@ async def run_tests():
         r_auto_cfg = await ac.get("/api/settings/autostart")
         assert r_auto_cfg.status_code == 200
 
+        r_br = await ac.get("/api/browsers")
+        assert r_br.status_code == 200
+        assert len(r_br.json()["browsers"]) >= 5
+
         b_file = Path(b_rec["save_directory"]) / b_rec["filename"]
         assert b_file.read_bytes() == b"hello world"
         b_file.unlink()

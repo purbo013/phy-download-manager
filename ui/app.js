@@ -941,6 +941,91 @@ document.addEventListener("DOMContentLoaded", () => {
     alert("Pengaturan berhasil disimpan.");
   };
 
+  // Browser Extension Injector Modal
+  let currentExtPath = "";
+  async function loadBrowsersModal() {
+    const container = document.getElementById("browserListContainer");
+    container.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:12px;">Mendeteksi browser yang terpasang...</div>`;
+    try {
+      const res = await fetch("/api/browsers");
+      const data = await res.json();
+      currentExtPath = data.extension_path || "";
+      document.getElementById("extPathText").textContent = currentExtPath;
+      container.innerHTML = "";
+
+      (data.browsers || []).forEach((b) => {
+        const card = document.createElement("div");
+        card.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--bg-main);border:1px solid var(--border);border-radius:8px;";
+        const left = document.createElement("div");
+        left.innerHTML = `
+          <div style="font-weight:600;font-size:0.85rem;">${escapeHtml(b.name)}</div>
+          <div style="font-size:0.73rem;color:${b.installed ? "var(--success)" : "var(--text-muted)"};">
+            ${b.installed ? "Terpasang (" + escapeHtml(b.engine.toUpperCase()) + ")" : "Tidak terdeteksi"}
+          </div>
+        `;
+        const actions = document.createElement("div");
+        actions.style.cssText = "display:flex;gap:6px;flex-shrink:0;";
+
+        if (b.installed) {
+          if (b.engine === "chromium") {
+            const btnInject = document.createElement("button");
+            btnInject.className = "btn primary";
+            btnInject.style.cssText = "padding:5px 10px;font-size:0.74rem;";
+            btnInject.textContent = "Inject & Jalankan";
+            btnInject.onclick = async () => {
+              const r = await fetch("/api/browsers/inject", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ browser_id: b.id, mode: "launch_with_ext" })
+              });
+              const d = await r.json();
+              alert(d.message);
+            };
+            actions.appendChild(btnInject);
+          }
+
+          const btnPage = document.createElement("button");
+          btnPage.className = "btn";
+          btnPage.style.cssText = "padding:5px 10px;font-size:0.74rem;";
+          btnPage.textContent = b.engine === "firefox" ? "Pasang Add-on" : "Buka Ekstensi";
+          btnPage.onclick = async () => {
+            const r = await fetch("/api/browsers/inject", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ browser_id: b.id, mode: "open_extensions_page" })
+            });
+            const d = await r.json();
+            alert(d.message);
+          };
+          actions.appendChild(btnPage);
+        }
+
+        card.appendChild(left);
+        card.appendChild(actions);
+        container.appendChild(card);
+      });
+    } catch (e) {
+      container.innerHTML = `<div style="color:var(--danger);padding:12px;">Gagal mendeteksi browser: ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  document.getElementById("btnOpenBrowserModal").onclick = () => {
+    openModal("modalBrowsers");
+    loadBrowsersModal();
+  };
+  document.getElementById("btnCopyExtPath").onclick = async () => {
+    if (!currentExtPath) return;
+    try {
+      await navigator.clipboard.writeText(currentExtPath);
+      alert("Path folder ekstensi disalin ke clipboard!");
+    } catch (e) {
+      alert(currentExtPath);
+    }
+  };
+  document.getElementById("btnOpenExtFolder").onclick = async () => {
+    await fetch("/api/browsers/open-ext-folder", { method: "POST" });
+  };
+
   // Updater Modal
   document.getElementById("btnOpenUpdaterModal").onclick = () => {
     openModal("modalUpdater");

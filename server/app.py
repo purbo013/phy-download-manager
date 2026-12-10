@@ -27,6 +27,7 @@ from core.database import db, detect_category
 from core.queue_manager import QueueManager
 from core.grabber import sanitize_filename, is_audio_format
 from core.updater import Updater
+from core.browser_integrator import detect_browsers, inject_extension_to_browser, ensure_extension_dir
 
 app = FastAPI(title="Phy Download Manager", version="1.0.1")
 
@@ -146,6 +147,11 @@ class SiteGrabReq(BaseModel):
 
 class AutoStartReq(BaseModel):
     enabled: bool
+
+
+class BrowserInjectReq(BaseModel):
+    browser_id: str
+    mode: Optional[str] = "launch_with_ext"
 
 
 # --- API Endpoints ---
@@ -689,6 +695,30 @@ async def download_media(req: MediaDownloadReq):
         )
     )
     return {"success": True, "download_id": d_id}
+
+
+@app.get("/api/browsers")
+async def list_browsers():
+    ext_dir = ensure_extension_dir()
+    return {
+        "extension_path": str(ext_dir),
+        "browsers": detect_browsers()
+    }
+
+
+@app.post("/api/browsers/inject")
+async def inject_browser_extension(req: BrowserInjectReq):
+    return inject_extension_to_browser(req.browser_id, mode=req.mode or "launch_with_ext")
+
+
+@app.post("/api/browsers/open-ext-folder")
+async def open_extension_folder():
+    ext_dir = ensure_extension_dir()
+    if os.name == "nt" and ext_dir.exists():
+        import ctypes
+        ctypes.windll.shell32.ShellExecuteW(None, "open", str(ext_dir), None, None, 1)
+        return {"success": True, "path": str(ext_dir)}
+    return {"success": False, "message": "Folder ekstensi tidak ditemukan."}
 
 
 # Updater Endpoints
