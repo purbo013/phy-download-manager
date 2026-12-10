@@ -263,13 +263,26 @@ async def open_download_folder(download_id: str):
     rec = await db.get_download(download_id)
     if not rec:
         raise HTTPException(status_code=404, detail="Download not found")
-    save_dir = rec["save_directory"]
-    file_path = os.path.join(save_dir, rec["filename"])
+    save_dir = os.path.normpath(rec["save_directory"])
+    file_path = os.path.normpath(os.path.join(save_dir, rec["filename"]))
+
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 1  # SW_SHOWNORMAL
+
     if os.path.exists(file_path):
-        subprocess.Popen(["explorer.exe", f"/select,{os.path.normpath(file_path)}"])
+        subprocess.Popen(
+            ["explorer.exe", "/select,", file_path],
+            startupinfo=si,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
+        )
         return {"success": True}
     if os.path.exists(save_dir):
-        subprocess.Popen(["explorer.exe", os.path.normpath(save_dir)])
+        subprocess.Popen(
+            ["explorer.exe", save_dir],
+            startupinfo=si,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
+        )
         return {"success": True}
     return {"success": False, "message": "Folder tidak ditemukan"}
 
