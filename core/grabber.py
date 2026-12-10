@@ -113,6 +113,18 @@ class MediaGrabber:
 
             if proc.returncode != 0:
                 err_text = stderr.decode("utf-8", errors="ignore").strip()
+                if "CERTIFICATE_VERIFY_FAILED" in err_text or "Hostname mismatch" in err_text or "SSL" in err_text.upper():
+                    cmd_nocheck = cmd + ["--no-check-certificates"]
+                    proc = await asyncio.create_subprocess_exec(
+                        *cmd_nocheck,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.PIPE,
+                        creationflags=_NO_WINDOW_FLAGS
+                    )
+                    stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=40.0)
+
+            if proc.returncode != 0:
+                err_text = stderr.decode("utf-8", errors="ignore").strip()
                 return {"success": False, "error": _clean_ytdlp_error(err_text)}
 
             data = json.loads(stdout.decode("utf-8", errors="ignore"))
@@ -252,6 +264,18 @@ class MediaGrabber:
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=45.0)
             if proc.returncode != 0:
                 err_text = stderr.decode("utf-8", errors="ignore").strip()
+                if "CERTIFICATE_VERIFY_FAILED" in err_text or "Hostname mismatch" in err_text or "SSL" in err_text.upper():
+                    cmd_nocheck = cmd + ["--no-check-certificates"]
+                    proc = await asyncio.create_subprocess_exec(
+                        *cmd_nocheck,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.PIPE,
+                        creationflags=_NO_WINDOW_FLAGS
+                    )
+                    stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=40.0)
+
+            if proc.returncode != 0:
+                err_text = stderr.decode("utf-8", errors="ignore").strip()
                 return {"success": False, "error": _clean_ytdlp_error(err_text)}
 
             data = json.loads(stdout.decode("utf-8", errors="ignore"))
@@ -337,6 +361,7 @@ class MediaGrabber:
             "--continue",
             "--no-warnings",
             "--no-playlist",
+            "--no-check-certificates",
             "-f", safe_format,
             "-o", out_template,
         ]

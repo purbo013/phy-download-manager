@@ -1,5 +1,6 @@
 import os
 import re
+import ssl
 import asyncio
 import time
 import httpx
@@ -288,48 +289,59 @@ class DownloadTask:
         headers = self.get_headers()
         info: Optional[Dict[str, Any]] = None
 
-        async with httpx.AsyncClient(follow_redirects=True, timeout=20.0) as client:
-            # 1. Try HEAD first
+        verify_attempts = [False] if not getattr(self, "verify_ssl", True) else [True, False]
+        for idx, verify_flag in enumerate(verify_attempts):
             try:
-                head_resp = await client.head(self.url, headers=headers)
-                if head_resp.status_code < 400:
-                    parsed = self._parse_probe_response(head_resp)
-                    if parsed["total_bytes"] > 0 and parsed["accept_ranges"]:
-                        info = parsed
-                    elif parsed["total_bytes"] > 0:
-                        # Still try Range 0-0 to verify range support if accept-ranges wasn't advertised
-                        info = parsed
-            except Exception:
-                pass
-
-            # 2. Fallback or verify Range support using streamed GET with Range: bytes=0-0
-            if info is None or not info["accept_ranges"]:
-                range_headers = dict(headers)
-                range_headers["Range"] = "bytes=0-0"
-                try:
-                    async with client.stream("GET", self.url, headers=range_headers) as resp:
-                        if resp.status_code < 400:
-                            parsed = self._parse_probe_response(resp)
-                            if info is None or parsed["total_bytes"] > 0 or parsed["accept_ranges"]:
+                async with httpx.AsyncClient(follow_redirects=True, timeout=20.0, verify=verify_flag) as client:
+                    # 1. Try HEAD first
+                    try:
+                        head_resp = await client.head(self.url, headers=headers)
+                        if head_resp.status_code < 400:
+                            parsed = self._parse_probe_response(head_resp)
+                            if parsed["total_bytes"] > 0 and parsed["accept_ranges"]:
                                 info = parsed
-                        elif resp.status_code == 416:
-                            # Range not satisfiable (maybe 0-byte file or Range rejected), try plain GET
-                            pass
-                        elif info is None:
-                            raise Exception(f"Server menolak permintaan (HTTP {resp.status_code})")
-                except Exception as e:
+                            elif parsed["total_bytes"] > 0:
+                                info = parsed
+                    except Exception as head_err:
+                        if verify_flag and ("CERTIFICATE_VERIFY_FAILED" in str(head_err) or "Hostname mismatch" in str(head_err) or isinstance(head_err, ssl.SSLError)):
+                            raise head_err
+
+                    # 2. Fallback or verify Range support using streamed GET with Range: bytes=0-0
+                    if info is None or not info["accept_ranges"]:
+                        range_headers = dict(headers)
+                        range_headers["Range"] = "bytes=0-0"
+                        try:
+                            async with client.stream("GET", self.url, headers=range_headers) as resp:
+                                if resp.status_code < 400:
+                                    parsed = self._parse_probe_response(resp)
+                                    if info is None or parsed["total_bytes"] > 0 or parsed["accept_ranges"]:
+                                        info = parsed
+                                elif resp.status_code == 416:
+                                    pass
+                                elif info is None:
+                                    raise Exception(f"Server menolak permintaan (HTTP {resp.status_code})")
+                        except Exception as e:
+                            if verify_flag and ("CERTIFICATE_VERIFY_FAILED" in str(e) or "Hostname mismatch" in str(e) or isinstance(e, ssl.SSLError)):
+                                raise e
+                            if info is None:
+                                async with client.stream("GET", self.url, headers=headers) as resp:
+                                    if resp.status_code >= 400:
+                                        raise Exception(f"Server menolak permintaan (HTTP {resp.status_code})")
+                                    info = self._parse_probe_response(resp)
+
                     if info is None:
-                        # 3. Last resort: plain streamed GET without Range header
                         async with client.stream("GET", self.url, headers=headers) as resp:
                             if resp.status_code >= 400:
                                 raise Exception(f"Server menolak permintaan (HTTP {resp.status_code})")
                             info = self._parse_probe_response(resp)
-
-            if info is None:
-                async with client.stream("GET", self.url, headers=headers) as resp:
-                    if resp.status_code >= 400:
-                        raise Exception(f"Server menolak permintaan (HTTP {resp.status_code})")
-                    info = self._parse_probe_response(resp)
+                self.verify_ssl = verify_flag
+                break
+            except Exception as probe_err:
+                if idx == 0 and verify_flag and ("CERTIFICATE_VERIFY_FAILED" in str(probe_err) or "Hostname mismatch" in str(probe_err) or isinstance(probe_err, ssl.SSLError)):
+                    self.verify_ssl = False
+                    info = None
+                    continue
+                raise
 
         self.total_bytes = info["total_bytes"]
         self.can_resume = bool(info["accept_ranges"] and self.total_bytes > 0)
@@ -509,6 +521,8 @@ class DownloadTask:
         monitor_task: Optional[asyncio.Task] = None
 
         try:
+            settings = await db.get_settings()
+            self.verify_ssl = settings.get("ignore_cert_errors", "false") != "true"
             if not self.total_bytes or self.total_bytes <= 0 or _is_placeholder_filename(self.filename, self.id):
                 await self.probe()
 
@@ -594,7 +608,7 @@ class DownloadTask:
                 max_keepalive_connections=effective_segments + 4,
                 max_connections=effective_segments + 8
             )
-            async with httpx.AsyncClient(follow_redirects=True, limits=limits, timeout=60.0) as client:
+            async with httpx.AsyncClient(follow_redirects=True, limits=limits, timeout=60.0, verify=getattr(self, "verify_ssl", True)) as client:
                 if self.can_resume and effective_segments > 1:
                     file_handle = open(self.temp_path, "r+b")
                     try:
