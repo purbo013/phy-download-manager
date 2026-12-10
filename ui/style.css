@@ -54,7 +54,7 @@ body {
 
 /* --- Top Toolbar --- */
 .toolbar {
-  height: 60px;
+  height: 66px;
   background: linear-gradient(180deg, #1a2538 0%, #131c2c 100%);
   border-bottom: 1px solid rgba(148, 163, 184, 0.14);
   display: flex;
@@ -148,8 +148,8 @@ body {
   background: rgba(30, 41, 59, 0.55);
   border: 1px solid rgba(148, 163, 184, 0.12);
   color: var(--text-main);
-  width: 56px;
-  height: 42px;
+  width: 60px;
+  height: 48px;
   padding: 4px;
   border-radius: 10px;
   cursor: pointer;
@@ -161,8 +161,8 @@ body {
 }
 
 .btn-tool svg {
-  width: 17px;
-  height: 17px;
+  width: 22px;
+  height: 22px;
   transition: transform 0.15s ease;
 }
 
