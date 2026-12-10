@@ -529,6 +529,28 @@
     </div>
   </div>
 
+  <!-- Modal: Delete Confirmation -->
+  <div class="modal-overlay" id="modalDelete">
+    <div class="modal" style="width: 440px;">
+      <div class="modal-header">
+        <div class="modal-title" style="color: var(--danger);">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+          <span>Hapus Unduhan</span>
+        </div>
+        <button class="modal-close" onclick="closeModal('modalDelete')">&times;</button>
+      </div>
+      <div class="modal-body" style="font-size: 0.84rem; line-height: 1.5;">
+        <p>Pilih cara menghapus unduhan berikut:</p>
+        <div id="deleteFilenameText" style="background: var(--bg-main); border: 1px solid var(--border); padding: 8px 10px; border-radius: 6px; font-weight: 600; word-break: break-all;">-</div>
+      </div>
+      <div class="modal-footer" style="gap: 8px;">
+        <button class="btn" onclick="closeModal('modalDelete')">Batal</button>
+        <button class="btn" id="btnDeleteListOnly">Hapus Daftar Saja</button>
+        <button class="btn primary" id="btnDeleteWithFile" style="background: var(--danger); border-color: var(--danger);">Hapus Beserta File</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Error Log Viewer -->
   <div class="modal-overlay" id="modalLogs">
     <div class="modal" style="width: 720px;">

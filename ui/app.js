@@ -403,13 +403,25 @@ async function actionOpenFolder(id) {
     alert(data.message || "Folder unduhan tidak ditemukan.");
   }
 }
-async function actionDelete(id) {
-  if (confirm("Hapus unduhan ini dari daftar?")) {
-    await fetch(`/api/downloads/${id}/delete`, { method: "POST" });
-    loadDownloads();
-  } else if (msg.type === "play_media") {
-    openPlayerModal(msg.download_id, msg.filename || "");
-  }
+let pendingDeleteId = null;
+
+function actionDelete(id) {
+  pendingDeleteId = id;
+  const item = downloads.find((d) => d.id === id);
+  document.getElementById("deleteFilenameText").textContent = item ? item.filename : id;
+  openModal("modalDelete");
+}
+
+async function confirmDeleteDownload(deleteFile) {
+  if (!pendingDeleteId) return;
+  const targetId = pendingDeleteId;
+  pendingDeleteId = null;
+  closeModal("modalDelete");
+  await fetch(`/api/downloads/${encodeURIComponent(targetId)}/delete?delete_file=${deleteFile ? "true" : "false"}`, {
+    method: "POST"
+  });
+  if (selectedDownloadId === targetId) selectedDownloadId = null;
+  loadDownloads();
 }
 
 // Detail & Segment Visualizer (IDM Style)
@@ -1051,6 +1063,9 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnOpenExtFolder").onclick = async () => {
     await fetch("/api/browsers/open-ext-folder", { method: "POST" });
   };
+
+  document.getElementById("btnDeleteListOnly").onclick = () => confirmDeleteDownload(false);
+  document.getElementById("btnDeleteWithFile").onclick = () => confirmDeleteDownload(true);
 
   // Error Log Viewer Modal
   async function loadErrorLogs() {
