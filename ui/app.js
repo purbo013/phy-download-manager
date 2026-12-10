@@ -628,6 +628,11 @@ async function confirmDeleteDownload(deleteFile) {
 }
 
 async function actionDeleteWithFile(id) {
+  const item = downloads.find((d) => d.id === id);
+  const name = item && item.filename ? item.filename : id;
+  if (!confirm(`Yakin ingin menghapus "${name}" beserta file aslinya dari disk?`)) {
+    return;
+  }
   await fetch(`/api/downloads/${encodeURIComponent(id)}/delete?delete_file=true`, {
     method: "POST"
   });
