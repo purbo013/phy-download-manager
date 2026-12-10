@@ -346,8 +346,12 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 });
 
 const MONITORED_EXTENSIONS = [
-  "zip", "rar", "7z", "iso", "tar", "gz", "exe", "msi", "apk", "dmg",
-  "mp4", "mkv", "avi", "mov", "mp3", "flac", "wav", "pdf", "docx", "xlsx"
+  "zip", "rar", "7z", "iso", "tar", "gz", "xz", "bz2", "zst",
+  "exe", "msi", "apk", "dmg", "deb", "rpm", "appimage", "bat",
+  "mp4", "mkv", "avi", "mov", "webm", "flv", "m4v", "ts",
+  "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus",
+  "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub", "csv",
+  "bin", "img", "torrent", "webp", "png", "jpg", "jpeg"
 ];
 
 function shouldIntercept(filename) {
@@ -358,24 +362,30 @@ function shouldIntercept(filename) {
   return MONITORED_EXTENSIONS.includes(ext);
 }
 
-// Download interception
+// Force all HTTP/HTTPS browser downloads into Phy Download Manager
 chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
   const url = downloadItem.finalUrl || downloadItem.url;
-  if (!url || url.startsWith("blob:") || url.startsWith("data:") || url.startsWith("chrome://")) {
+  if (
+    !url ||
+    !/^https?:\/\//i.test(url) ||
+    url.startsWith("http://127.0.0.1:9614") ||
+    url.startsWith("http://localhost:9614")
+  ) {
     suggest();
     return;
   }
 
   const filename = downloadItem.filename ? downloadItem.filename.split(/[\\/]/).pop() : "";
-  if (!shouldIntercept(filename) && !shouldIntercept(url.split("?")[0])) {
-    suggest();
-    return;
-  }
 
   (async () => {
     try {
-      const settings = await chrome.storage.local.get({ enabled: true });
+      const settings = await chrome.storage.local.get({ enabled: true, forceAll: true });
       if (!settings.enabled) {
+        suggest();
+        return;
+      }
+
+      if (!settings.forceAll && !shouldIntercept(filename) && !shouldIntercept(url.split("?")[0])) {
         suggest();
         return;
       }
@@ -389,6 +399,7 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
       chrome.downloads.cancel(downloadItem.id, () => {
         chrome.downloads.erase({ id: downloadItem.id });
       });
+      try { suggest(); } catch (e) {}
 
       let cookieString = "";
       try {

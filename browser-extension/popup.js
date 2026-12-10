@@ -10,18 +10,25 @@ document.addEventListener("DOMContentLoaded", async () => {
   const statusDot = document.getElementById("statusDot");
   const statusText = document.getElementById("statusText");
   const checkIntercept = document.getElementById("checkIntercept");
+  const checkForceAll = document.getElementById("checkForceAll");
   const mediaListEl = document.getElementById("mediaList");
   const mediaCountEl = document.getElementById("mediaCount");
   const btnScanPage = document.getElementById("btnScanPage");
   const btnClearList = document.getElementById("btnClearList");
 
   // Load preferences
-  const settings = await chrome.storage.local.get({ enabled: true });
+  const settings = await chrome.storage.local.get({ enabled: true, forceAll: true });
   checkIntercept.checked = settings.enabled;
+  if (checkForceAll) checkForceAll.checked = settings.forceAll;
 
   checkIntercept.onchange = () => {
     chrome.storage.local.set({ enabled: checkIntercept.checked });
   };
+  if (checkForceAll) {
+    checkForceAll.onchange = () => {
+      chrome.storage.local.set({ forceAll: checkForceAll.checked });
+    };
+  }
 
   // Check health
   try {
