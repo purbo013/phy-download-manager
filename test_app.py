@@ -62,6 +62,8 @@ async def run_tests():
     print(f"Multi-segment file verified! Size: {target_multi.stat().st_size} bytes.")
 
     print("\n--- [3] Testing Auto Filename Detection (filename=None via QueueManager) ---")
+    for old_readme in (PROJECT_DIR / "downloads" / "Miscellaneous").glob("README*.md"):
+        old_readme.unlink()
     qm = QueueManager()
     await qm.initialize()
     auto_id = await qm.add_download(

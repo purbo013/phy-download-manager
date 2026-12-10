@@ -19,8 +19,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BASE_DIR))
+BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", BASE_DIR))
+sys.path.insert(0, str(BUNDLE_DIR))
 
 from core.database import db, detect_category
 from core.queue_manager import QueueManager
@@ -590,10 +591,13 @@ async def set_autostart_status(req: AutoStartReq):
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as key:
             if req.enabled:
-                py_exe = sys.executable
-                pyw_exe = py_exe.replace("python.exe", "pythonw.exe")
-                runner = pyw_exe if os.path.exists(pyw_exe) else py_exe
-                cmd = f'"{runner}" "{BASE_DIR / "main.py"}"'
+                if getattr(sys, "frozen", False):
+                    cmd = f'"{sys.executable}"'
+                else:
+                    py_exe = sys.executable
+                    pyw_exe = py_exe.replace("python.exe", "pythonw.exe")
+                    runner = pyw_exe if os.path.exists(pyw_exe) else py_exe
+                    cmd = f'"{runner}" "{BASE_DIR / "main.py"}"'
                 winreg.SetValueEx(key, "PhyDownloader", 0, winreg.REG_SZ, cmd)
             else:
                 try:
@@ -704,7 +708,7 @@ async def apply_update():
 
 
 # Serve UI
-UI_DIR = BASE_DIR / "ui"
+UI_DIR = BUNDLE_DIR / "ui"
 if UI_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(UI_DIR)), name="static")
 

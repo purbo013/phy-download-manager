@@ -1,11 +1,15 @@
 import aiosqlite
 import os
+import sys
 import json
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+BIN_DIR = BASE_DIR / "bin"
+if BIN_DIR.exists():
+    os.environ["PATH"] = str(BIN_DIR) + os.pathsep + os.environ.get("PATH", "")
 DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(exist_ok=True)
 DB_PATH = DATA_DIR / "downloads.db"
