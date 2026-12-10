@@ -2,29 +2,51 @@ import asyncio
 import os
 import subprocess
 import uuid
+from urllib.parse import urlparse
 from typing import Dict, Any, Optional, Callable, Set
 from .database import db, detect_category
 from .downloader import DownloadTask
 from .grabber import MediaGrabber, sanitize_filename, is_audio_format
 
-STREAM_DOMAINS = (
+STREAM_HOSTS = {
     "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "music.youtube.com",
     "youtu.be",
     "tiktok.com",
+    "www.tiktok.com",
+    "vm.tiktok.com",
+    "vt.tiktok.com",
     "instagram.com",
+    "www.instagram.com",
     "twitter.com",
+    "www.twitter.com",
     "x.com",
+    "www.x.com",
     "facebook.com",
+    "www.facebook.com",
+    "m.facebook.com",
     "fb.watch",
     "vimeo.com",
+    "www.vimeo.com",
     "twitch.tv",
+    "www.twitch.tv",
     "dailymotion.com",
-)
+    "www.dailymotion.com",
+}
 
 
 def is_stream_url(url: str) -> bool:
     lower_url = (url or "").lower()
-    return any(domain in lower_url for domain in STREAM_DOMAINS) or lower_url.endswith((".m3u8", ".mpd"))
+    path = lower_url.split("?")[0]
+    if path.endswith((".m3u8", ".mpd")):
+        return True
+    try:
+        host = (urlparse(lower_url).hostname or "").lower()
+    except Exception:
+        host = ""
+    return host in STREAM_HOSTS
 
 
 class QueueManager:

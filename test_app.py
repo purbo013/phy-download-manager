@@ -27,6 +27,9 @@ async def run_tests():
     assert is_audio_format("bestaudio/best") is True
     assert is_audio_format("audio") is True
     assert sanitize_filename('Test: Video [Official] / 2026?') == "Test_ Video [Official] _ 2026_"
+    from core.queue_manager import is_stream_url
+    assert is_stream_url("https://www.tiktok.com/@user/video/123") is True
+    assert is_stream_url("https://v16-webapp-prime.tiktok.com/video/tos/123?a=1988") is False
     print("Helpers & format detection verified!")
 
     print("\n--- [2] Testing Multi-Segment Download with Range Support (>128KB) ---")
