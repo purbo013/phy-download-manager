@@ -49,7 +49,7 @@ def is_port_in_use(port: int) -> bool:
         return s.connect_ex(('127.0.0.1', port)) == 0
 
 
-def check_apexget_running(url: str) -> bool:
+def check_phy_running(url: str) -> bool:
     try:
         with urllib.request.urlopen(f"{url}/api/version", timeout=1.5) as resp:
             return resp.status == 200
@@ -123,7 +123,7 @@ if __name__ == "__main__":
     url = f"http://127.0.0.1:{port}"
 
     if is_port_in_use(port):
-        if check_apexget_running(url):
+        if check_phy_running(url):
             print("=====================================================")
             print("  Phy Download Manager sudah berjalan di latar belakang.")
             print(f"  Membuka jendela antarmuka: {url}")

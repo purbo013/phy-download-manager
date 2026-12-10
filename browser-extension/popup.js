@@ -1,4 +1,4 @@
-const APEX_API = "http://127.0.0.1:9614";
+const PHY_API = "http://127.0.0.1:9614";
 
 function formatSize(bytes) {
   if (!bytes || bytes <= 0) return "";
@@ -25,7 +25,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Check health
   try {
-    const res = await fetch(`${APEX_API}/api/version`);
+    const res = await fetch(`${PHY_API}/api/version`);
     if (res.ok) {
       statusDot.classList.add("online");
       statusText.textContent = "Online";
@@ -135,7 +135,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Open Dashboard
   document.getElementById("btnOpenApp").onclick = () => {
-    chrome.tabs.create({ url: APEX_API });
+    chrome.tabs.create({ url: PHY_API });
   };
 
   // Grab Media on Current Tab

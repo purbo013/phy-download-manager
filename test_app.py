@@ -35,7 +35,7 @@ async def run_tests():
     print("\n--- [2] Testing Multi-Segment Download with Range Support (>128KB) ---")
     await db.delete_download("test_multi")
     target_multi = PROJECT_DIR / "downloads" / "test_multi_512k.bin"
-    for f in (target_multi, Path(str(target_multi) + ".apexget")):
+    for f in (target_multi, Path(str(target_multi) + ".phydl")):
         if f.exists():
             f.unlink()
 
@@ -91,7 +91,7 @@ async def run_tests():
     print("\n--- [4] Testing Single-Connection Fallback Mode ---")
     await db.delete_download("test_single")
     target_single = PROJECT_DIR / "downloads" / "test_single.bin"
-    for f in (target_single, Path(str(target_single) + ".apexget")):
+    for f in (target_single, Path(str(target_single) + ".phydl")):
         if f.exists():
             f.unlink()
 

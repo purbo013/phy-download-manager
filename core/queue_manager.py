@@ -315,7 +315,7 @@ class QueueManager:
         d_record = await db.get_download(download_id)
         if d_record and delete_file:
             path = os.path.join(d_record["save_directory"], d_record["filename"])
-            for p in (path, path + ".apexget", f"{path}.{download_id}.apexget"):
+            for p in (path, path + ".apexget", f"{path}.{download_id}.apexget", f"{path}.{download_id}.phydl"):
                 if os.path.exists(p):
                     try:
                         os.remove(p)

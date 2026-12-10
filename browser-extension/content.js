@@ -29,10 +29,10 @@ function formatBytes(bytes) {
 const activeDownloadDialogs = new Map(); // downloadId -> { minimizeToTray, closePopup }
 
 function getTrayStack() {
-  let stack = document.getElementById("apexget-tray-stack");
+  let stack = document.getElementById("phydl-tray-stack");
   if (!stack) {
     stack = document.createElement("div");
-    stack.id = "apexget-tray-stack";
+    stack.id = "phydl-tray-stack";
     stack.className = "idm-tray-stack";
     document.body.appendChild(stack);
   }

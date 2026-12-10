@@ -33,7 +33,7 @@ Aplikasi pengelola unduhan desktop (*Download Manager*) portable berkecepatan ti
 6. **Ekstensi Browser (Manifest V3):**
    - Kompatibel dengan Google Chrome, Microsoft Edge, Brave, dan Opera.
    - Menangkap unduhan file secara otomatis dan meneruskannya ke port `9614`.
-   - Tombol melayang *"Unduh Video Ini (ApexGet)"* di setiap pemutar video web.
+   - Tombol melayang *"Download"* di setiap pemutar video web (Phy Downloader).
 
 ---
 

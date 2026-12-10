@@ -367,7 +367,7 @@ async def bridge_init(req: BridgeInitReq):
     Path(save_dir).mkdir(parents=True, exist_ok=True)
 
     base_path = os.path.join(save_dir, filename)
-    temp_path = f"{base_path}.{d_id}.hls.ts.apexget" if req.is_hls else f"{base_path}.{d_id}.apexget"
+    temp_path = f"{base_path}.{d_id}.hls.ts.phydl" if req.is_hls else f"{base_path}.{d_id}.phydl"
     with open(temp_path, "wb") as f:
         pass
 
@@ -396,8 +396,8 @@ async def bridge_chunk(download_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Download not found")
     chunk = await request.body()
     base_temp = os.path.join(rec["save_directory"], rec["filename"])
-    hls_cand = f"{base_temp}.{download_id}.hls.ts.apexget"
-    temp_path = hls_cand if os.path.exists(hls_cand) else f"{base_temp}.{download_id}.apexget"
+    hls_cand = f"{base_temp}.{download_id}.hls.ts.phydl"
+    temp_path = hls_cand if os.path.exists(hls_cand) else f"{base_temp}.{download_id}.phydl"
     if chunk:
         def _append():
             with open(temp_path, "ab") as f:
@@ -433,8 +433,8 @@ async def bridge_complete(download_id: str):
             n += 1
         target_path = f"{base} ({n}){ext}"
     final_filename = os.path.basename(target_path)
-    hls_temp = os.path.join(rec["save_directory"], f"{rec['filename']}.{download_id}.hls.ts.apexget")
-    temp_path = os.path.join(rec["save_directory"], f"{rec['filename']}.{download_id}.apexget")
+    hls_temp = os.path.join(rec["save_directory"], f"{rec['filename']}.{download_id}.hls.ts.phydl")
+    temp_path = os.path.join(rec["save_directory"], f"{rec['filename']}.{download_id}.phydl")
     if os.path.exists(hls_temp):
         # Remux HLS TS stream to clean MP4 using ffmpeg
         proc = await asyncio.create_subprocess_exec(
@@ -574,7 +574,7 @@ async def get_autostart_status():
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_READ) as key:
-            val, _ = winreg.QueryValueEx(key, "ApexGet")
+            val, _ = winreg.QueryValueEx(key, "PhyDownloader")
             return {"supported": True, "enabled": bool(val)}
     except FileNotFoundError:
         return {"supported": True, "enabled": False}
@@ -594,10 +594,10 @@ async def set_autostart_status(req: AutoStartReq):
                 pyw_exe = py_exe.replace("python.exe", "pythonw.exe")
                 runner = pyw_exe if os.path.exists(pyw_exe) else py_exe
                 cmd = f'"{runner}" "{BASE_DIR / "main.py"}"'
-                winreg.SetValueEx(key, "ApexGet", 0, winreg.REG_SZ, cmd)
+                winreg.SetValueEx(key, "PhyDownloader", 0, winreg.REG_SZ, cmd)
             else:
                 try:
-                    winreg.DeleteValue(key, "ApexGet")
+                    winreg.DeleteValue(key, "PhyDownloader")
                 except FileNotFoundError:
                     pass
         return {"success": True, "enabled": req.enabled}

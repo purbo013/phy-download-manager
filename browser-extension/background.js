@@ -1,4 +1,4 @@
-const APEX_API = "http://127.0.0.1:9614";
+const PHY_API = "http://127.0.0.1:9614";
 
 // Per-tab sniffed media URLs (m3u8, mpd, mp4, webm, mkv, audio) + request headers (Referer)
 const tabSniffedMedia = new Map(); // tabId -> Array<MediaItem>
@@ -288,16 +288,16 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   }
 });
 
-// Context Menu ("Download with ApexGet")
+// Context Menu ("Download with Phy Downloader")
 function setupContextMenus() {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
-      id: "apexget-download-link",
+      id: "phydl-download-link",
       title: "Download with Phy Download Manager",
       contexts: ["link", "video", "audio"]
     });
     chrome.contextMenus.create({
-      id: "apexget-grab-page",
+      id: "phydl-grab-page",
       title: "Grab Video / Media di Halaman Ini (Phy Download Manager)",
       contexts: ["page"]
     });
@@ -308,7 +308,7 @@ chrome.runtime.onInstalled.addListener(setupContextMenus);
 chrome.runtime.onStartup.addListener(setupContextMenus);
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId === "apexget-download-link") {
+  if (info.menuItemId === "phydl-download-link") {
     const targetUrl = info.linkUrl || info.srcUrl;
     if (!targetUrl || !targetUrl.startsWith("http")) return;
     let cookieString = "";
@@ -316,7 +316,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       const cookies = await chrome.cookies.getAll({ url: targetUrl });
       cookieString = cookies.map(c => `${c.name}=${c.value}`).join("; ");
     } catch (e) {}
-    fetch(`${APEX_API}/add-download`, {
+    fetch(`${PHY_API}/add-download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -326,11 +326,11 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
         referrer: info.pageUrl || ""
       })
     }).catch(() => {});
-  } else if (info.menuItemId === "apexget-grab-page") {
+  } else if (info.menuItemId === "phydl-grab-page") {
     const pageUrl = info.pageUrl || (tab && tab.url);
     if (!pageUrl || !pageUrl.startsWith("http")) return;
     const cookiesTxt = await getNetscapeCookies(pageUrl);
-    fetch(`${APEX_API}/api/media/download`, {
+    fetch(`${PHY_API}/api/media/download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -380,7 +380,7 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
         return;
       }
 
-      const health = await fetch(`${APEX_API}/api/version`, { method: "GET" });
+      const health = await fetch(`${PHY_API}/api/version`, { method: "GET" });
       if (!health.ok) {
         suggest();
         return;
@@ -396,7 +396,7 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
         cookieString = cookies.map(c => `${c.name}=${c.value}`).join("; ");
       } catch (e) {}
 
-      await fetch(`${APEX_API}/add-download`, {
+      await fetch(`${PHY_API}/add-download`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -461,7 +461,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === "PROBE_MEDIA") {
     getNetscapeCookies(message.url).then(cookiesTxt =>
-      fetch(`${APEX_API}/api/media/probe`, {
+      fetch(`${PHY_API}/api/media/probe`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -485,7 +485,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === "GRAB_MEDIA") {
     getNetscapeCookies(message.url).then(cookiesTxt =>
-      fetch(`${APEX_API}/api/media/download`, {
+      fetch(`${PHY_API}/api/media/download`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -512,7 +512,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "DIRECT_VIDEO_DOWNLOAD") {
     chrome.cookies.getAll({ url: message.url }).then(cookies => {
       const cookieStr = (cookies || []).map(c => `${c.name}=${c.value}`).join("; ");
-      return fetch(`${APEX_API}/api/downloads`, {
+      return fetch(`${PHY_API}/api/downloads`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -599,7 +599,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return sendResponse({ success: false, error: "Playlist HLS kosong atau terenkripsi." });
           }
 
-          const initRes = await fetch(`${APEX_API}/api/bridge/init`, {
+          const initRes = await fetch(`${PHY_API}/api/bridge/init`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -620,18 +620,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             const segResp = await fetch(segUrl, { credentials: "include" });
             if (!segResp.ok) throw new Error(`Segmen HLS HTTP ${segResp.status}`);
             const buf = new Uint8Array(await segResp.arrayBuffer());
-            await fetch(`${APEX_API}/api/bridge/chunk/${downloadId}`, {
+            await fetch(`${PHY_API}/api/bridge/chunk/${downloadId}`, {
               method: "POST",
               headers: { "Content-Type": "application/octet-stream" },
               body: buf
             });
           }
-          await fetch(`${APEX_API}/api/bridge/complete/${downloadId}`, { method: "POST" });
+          await fetch(`${PHY_API}/api/bridge/complete/${downloadId}`, { method: "POST" });
           return;
         }
 
         const totalBytes = parseInt(resp.headers.get("content-length") || "0", 10) || 0;
-        const initRes = await fetch(`${APEX_API}/api/bridge/init`, {
+        const initRes = await fetch(`${PHY_API}/api/bridge/init`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -663,7 +663,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
           buffers = [];
           bufferedLen = 0;
-          await fetch(`${APEX_API}/api/bridge/chunk/${downloadId}`, {
+          await fetch(`${PHY_API}/api/bridge/chunk/${downloadId}`, {
             method: "POST",
             headers: { "Content-Type": "application/octet-stream" },
             body: merged
@@ -682,10 +682,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
         }
         await flushBuffer();
-        await fetch(`${APEX_API}/api/bridge/complete/${downloadId}`, { method: "POST" });
+        await fetch(`${PHY_API}/api/bridge/complete/${downloadId}`, { method: "POST" });
       } catch (err) {
         if (downloadId) {
-          fetch(`${APEX_API}/api/bridge/fail/${downloadId}`, {
+          fetch(`${PHY_API}/api/bridge/fail/${downloadId}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ error: err.message || "Browser-Bridge gagal" })
@@ -713,7 +713,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "GET_DOWNLOAD_STATUS") {
-    fetch(`${APEX_API}/api/downloads`)
+    fetch(`${PHY_API}/api/downloads`)
       .then(res => res.json())
       .then(items => {
         const item = items.find(d => d.id === message.download_id);
@@ -724,14 +724,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "OPEN_FILE") {
-    chrome.tabs.create({ url: `${APEX_API}/?play=${encodeURIComponent(message.download_id)}` })
+    chrome.tabs.create({ url: `${PHY_API}/?play=${encodeURIComponent(message.download_id)}` })
       .then(() => sendResponse({ success: true }))
       .catch(err => sendResponse({ success: false, error: err.message }));
     return true;
   }
 
   if (message.type === "OPEN_FOLDER") {
-    fetch(`${APEX_API}/api/downloads/${message.download_id}/open-folder`, { method: "POST" })
+    fetch(`${PHY_API}/api/downloads/${message.download_id}/open-folder`, { method: "POST" })
       .then(res => res.json())
       .then(data => sendResponse(data))
       .catch(err => sendResponse({ success: false, error: err.message }));
@@ -739,7 +739,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "PAUSE_DOWNLOAD") {
-    fetch(`${APEX_API}/api/downloads/${message.download_id}/pause`, { method: "POST" })
+    fetch(`${PHY_API}/api/downloads/${message.download_id}/pause`, { method: "POST" })
       .then(res => res.json())
       .then(data => sendResponse({ success: true, data }))
       .catch(err => sendResponse({ success: false, error: err.message }));
@@ -747,7 +747,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "RESUME_DOWNLOAD") {
-    fetch(`${APEX_API}/api/downloads/${message.download_id}/resume`, { method: "POST" })
+    fetch(`${PHY_API}/api/downloads/${message.download_id}/resume`, { method: "POST" })
       .then(res => res.json())
       .then(data => sendResponse({ success: true, data }))
       .catch(err => sendResponse({ success: false, error: err.message }));
@@ -755,7 +755,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "STOP_DOWNLOAD") {
-    fetch(`${APEX_API}/api/downloads/${message.download_id}/delete?delete_file=true`, { method: "POST" })
+    fetch(`${PHY_API}/api/downloads/${message.download_id}/delete?delete_file=true`, { method: "POST" })
       .then(res => res.json())
       .then(data => sendResponse({ success: true, data }))
       .catch(err => sendResponse({ success: false, error: err.message }));

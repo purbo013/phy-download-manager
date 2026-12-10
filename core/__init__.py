@@ -1,4 +1,4 @@
-"""ApexGet Core Package"""
+"""Phy Downloader Core Package"""
 from .database import db
 from .downloader import DownloadTask
 from .grabber import MediaGrabber
