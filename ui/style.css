@@ -410,7 +410,9 @@ td {
 
 th:first-child,
 td:first-child {
-  padding-left: 16px;
+  padding-left: 14px;
+  padding-right: 6px;
+  text-align: center;
 }
 
 th:last-child,
