@@ -58,6 +58,22 @@ function formatETA(downloaded, total, speed) {
   return `${hours}j ${minutes % 60}m`;
 }
 
+function openPlayerModal(id, filename = "") {
+  const player = document.getElementById("builtInPlayer");
+  document.getElementById("playerTitle").textContent = filename || "Pemutar Media";
+  player.src = `/api/downloads/${encodeURIComponent(id)}/stream`;
+  openModal("modalPlayer");
+  player.play().catch(() => {});
+}
+
+function closePlayerModal() {
+  const player = document.getElementById("builtInPlayer");
+  player.pause();
+  player.removeAttribute("src");
+  player.load();
+  closeModal("modalPlayer");
+}
+
 // Modal controls
 function openModal(id) {
   document.getElementById(id).classList.add("open");
@@ -280,7 +296,10 @@ function getRowHTML(d, rowNum) {
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
               </button>`
             : d.status === "completed"
-            ? `<button class="btn-icon" title="Buka Folder" onclick="actionOpenFolder('${d.id}')">
+            ? `${(d.category === "Videos" || d.category === "Music") ? `<button class="btn-icon" title="Putar Media" onclick="openPlayerModal('${d.id}', '${safeFilename}')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+              </button>` : ""}
+              <button class="btn-icon" title="Buka Folder" onclick="actionOpenFolder('${d.id}')">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
               </button>`
             : `<button class="btn-icon" title="Lanjutkan / Coba Lagi" onclick="actionResume('${d.id}')">
@@ -432,6 +451,14 @@ function drawSpeedChart(history) {
 document.addEventListener("DOMContentLoaded", () => {
   setupWebSocket();
   loadDownloads();
+
+  // Built-in Media Player controls + ?play=<id> URL support
+  document.getElementById("btnClosePlayer").onclick = closePlayerModal;
+  document.getElementById("btnClosePlayerX").onclick = closePlayerModal;
+  const playId = new URLSearchParams(window.location.search).get("play");
+  if (playId) {
+    openPlayerModal(playId, "Memutar Media...");
+  }
 
   // Load version
   fetch("/api/version")

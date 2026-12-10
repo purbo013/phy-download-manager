@@ -724,9 +724,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "OPEN_FILE") {
-    fetch(`${APEX_API}/api/downloads/${message.download_id}/open-file`, { method: "POST" })
-      .then(res => res.json())
-      .then(data => sendResponse(data))
+    chrome.tabs.create({ url: `${APEX_API}/?play=${encodeURIComponent(message.download_id)}` })
+      .then(() => sendResponse({ success: true }))
       .catch(err => sendResponse({ success: false, error: err.message }));
     return true;
   }

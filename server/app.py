@@ -225,6 +225,17 @@ async def delete_download(download_id: str, delete_file: bool = False):
     return {"success": True}
 
 
+@app.get("/api/downloads/{download_id}/stream")
+async def stream_download_file(download_id: str):
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+    file_path = os.path.normpath(os.path.join(rec["save_directory"], rec["filename"]))
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="File tidak ditemukan")
+    return FileResponse(file_path, filename=rec["filename"])
+
+
 @app.post("/api/downloads/{download_id}/open-file")
 async def open_download_file(download_id: str):
     rec = await db.get_download(download_id)
@@ -232,7 +243,17 @@ async def open_download_file(download_id: str):
         raise HTTPException(status_code=404, detail="Download not found")
     file_path = os.path.normpath(os.path.join(rec["save_directory"], rec["filename"]))
     if os.path.exists(file_path):
-        os.startfile(file_path)
+        if os.name == "nt":
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 1  # SW_SHOWNORMAL (never inherit SW_HIDE)
+            subprocess.Popen(
+                ["cmd", "/c", "start", "", file_path],
+                startupinfo=si,
+                creationflags=subprocess.CREATE_NEW_CONSOLE
+            )
+        else:
+            os.startfile(file_path)
         return {"success": True}
     return {"success": False, "message": "File tidak ditemukan"}
 
