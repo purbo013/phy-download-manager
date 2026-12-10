@@ -5,7 +5,10 @@ import json
 import time
 import glob
 import shutil
+import subprocess
 import tempfile
+
+_NO_WINDOW_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
 from typing import Dict, Any, List, Optional, Callable, Set
 from pathlib import Path
 from .database import db
@@ -92,7 +95,8 @@ class MediaGrabber:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE
+                stderr=asyncio.subprocess.PIPE,
+                creationflags=_NO_WINDOW_FLAGS
             )
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=40.0)
 
@@ -231,7 +235,8 @@ class MediaGrabber:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE
+                stderr=asyncio.subprocess.PIPE,
+                creationflags=_NO_WINDOW_FLAGS
             )
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=45.0)
             if proc.returncode != 0:
@@ -355,7 +360,8 @@ class MediaGrabber:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.STDOUT
+                stderr=asyncio.subprocess.STDOUT,
+                creationflags=_NO_WINDOW_FLAGS
             )
             self.active_processes[download_id] = proc
 

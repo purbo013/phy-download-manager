@@ -45,14 +45,16 @@ class Updater:
                     cwd=str(BASE_DIR),
                     capture_output=True,
                     text=True,
-                    timeout=10
+                    timeout=10,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
                 )
                 status_proc = subprocess.run(
                     ["git", "status", "-uno"],
                     cwd=str(BASE_DIR),
                     capture_output=True,
                     text=True,
-                    timeout=5
+                    timeout=5,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
                 )
                 if "Your branch is behind" in status_proc.stdout:
                     git_has_update = True
@@ -61,7 +63,8 @@ class Updater:
                         cwd=str(BASE_DIR),
                         capture_output=True,
                         text=True,
-                        timeout=5
+                        timeout=5,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
                     )
                     latest_commit_msg = log_proc.stdout.strip()
             except Exception as e:
@@ -93,7 +96,8 @@ class Updater:
                 cwd=str(BASE_DIR),
                 capture_output=True,
                 text=True,
-                timeout=30
+                timeout=30,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
             )
             if proc.returncode == 0:
                 return {

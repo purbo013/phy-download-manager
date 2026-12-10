@@ -620,7 +620,8 @@ async def bridge_complete(download_id: str):
         proc = await asyncio.create_subprocess_exec(
             "ffmpeg", "-y", "-i", hls_temp, "-c", "copy", "-movflags", "+faststart", target_path,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE
+            stderr=asyncio.subprocess.PIPE,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
         )
         await proc.wait()
         try:
