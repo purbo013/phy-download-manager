@@ -114,9 +114,7 @@ class SegmentWorker:
                             )
                         await asyncio.sleep(min(2 * attempt, 5))
 
-                except StreamRedirectError:
-            raise
-        except asyncio.CancelledError:
+                except asyncio.CancelledError:
                     self.is_paused = True
                     raise
                 except RangeNotSupportedError:
