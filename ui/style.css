@@ -310,6 +310,17 @@ body {
   box-shadow: inset 3px 0 0 var(--primary);
 }
 
+/* Soft Per-Category Sidebar Icon Colors */
+.menu-item[data-category="all"] svg { color: #60a5fa; }
+.menu-item[data-category="downloading"] svg { color: #38bdf8; }
+.menu-item[data-category="completed"] svg { color: #34d399; }
+.menu-item[data-category="paused"] svg { color: #fbbf24; }
+.menu-item[data-category="Videos"] svg { color: #38bdf8; }
+.menu-item[data-category="Music"] svg { color: #c084fc; }
+.menu-item[data-category="Programs"] svg { color: #34d399; }
+.menu-item[data-category="Documents"] svg { color: #fbbf24; }
+.menu-item[data-category="Compressed"] svg { color: #fb923c; }
+
 .count-badge {
   font-size: 0.7rem;
   background: var(--bg-surface);
