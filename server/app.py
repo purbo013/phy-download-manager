@@ -417,8 +417,15 @@ async def bridge_complete(download_id: str):
     if not rec:
         raise HTTPException(status_code=404, detail="Download not found")
     target_path = os.path.join(rec["save_directory"], rec["filename"])
-    hls_temp = target_path + ".hls.ts.apexget"
-    temp_path = target_path + ".apexget"
+    if os.path.exists(target_path):
+        base, ext = os.path.splitext(target_path)
+        n = 2
+        while os.path.exists(f"{base} ({n}){ext}"):
+            n += 1
+        target_path = f"{base} ({n}){ext}"
+    final_filename = os.path.basename(target_path)
+    hls_temp = os.path.join(rec["save_directory"], rec["filename"] + ".hls.ts.apexget")
+    temp_path = os.path.join(rec["save_directory"], rec["filename"] + ".apexget")
     if os.path.exists(hls_temp):
         # Remux HLS TS stream to clean MP4 using ffmpeg
         proc = await asyncio.create_subprocess_exec(
@@ -439,12 +446,13 @@ async def bridge_complete(download_id: str):
     now_str = time.strftime("%Y-%m-%d %H:%M:%S")
     await db.update_download(download_id, {
         "status": "completed",
+        "filename": final_filename,
         "total_bytes": final_size,
         "downloaded_bytes": final_size,
         "completed_at": now_str,
         "error_message": None
     })
-    await broadcast_ws({"type": "completed", "download_id": download_id, "filename": rec["filename"]})
+    await broadcast_ws({"type": "completed", "download_id": download_id, "filename": final_filename})
     await queue_mgr._maybe_run_after_complete()
     return {"success": True}
 

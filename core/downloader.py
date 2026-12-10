@@ -192,6 +192,17 @@ def _is_placeholder_filename(name: str, download_id: str) -> bool:
     return name in ("download", f"file_{download_id}")
 
 
+def _get_unique_path(path: str) -> str:
+    """Returns a non-colliding file path like 'name (2).ext' if path already exists."""
+    if not os.path.exists(path):
+        return path
+    base, ext = os.path.splitext(path)
+    counter = 2
+    while os.path.exists(f"{base} ({counter}){ext}"):
+        counter += 1
+    return f"{base} ({counter}){ext}"
+
+
 class DownloadTask:
     def __init__(self, download_data: Dict[str, Any], event_cb: Optional[Callable] = None):
         self.id = download_data["id"]
@@ -633,13 +644,20 @@ class DownloadTask:
                 if not os.path.exists(self.temp_path):
                     raise Exception("File sementara tidak ditemukan setelah unduhan selesai.")
 
+                self.target_path = _get_unique_path(self.target_path)
+                self.filename = os.path.basename(self.target_path)
                 for _attempt in range(3):
                     try:
                         os.replace(self.temp_path, self.target_path)
                         break
                     except PermissionError:
                         if _attempt == 2:
-                            raise
+                            # If temp or target is still locked, try a unique fallback name
+                            base, ext = os.path.splitext(self.target_path)
+                            self.target_path = _get_unique_path(f"{base}_{self.id}{ext}")
+                            self.filename = os.path.basename(self.target_path)
+                            os.replace(self.temp_path, self.target_path)
+                            break
                         await asyncio.sleep(0.25)
                 final_size = os.path.getsize(self.target_path)
                 self.total_bytes = final_size
@@ -648,6 +666,7 @@ class DownloadTask:
                 now_str = time.strftime("%Y-%m-%d %H:%M:%S")
                 await db.update_download(self.id, {
                     "status": "completed",
+                    "filename": self.filename,
                     "total_bytes": final_size,
                     "downloaded_bytes": final_size,
                     "completed_at": now_str,
