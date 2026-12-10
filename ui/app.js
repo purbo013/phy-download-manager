@@ -78,12 +78,23 @@ function openPlayerModal(id, filename = "") {
       .catch(() => {});
   }
 
-  player.play().catch(() => {
-    // Fallback if browser blocks unmuted autoplay in a newly opened tab
-    player.muted = true;
-    unmuteBtn.style.display = "inline-block";
-    player.play().catch(() => {});
-  });
+  const attemptPlay = () => {
+    const p = player.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(() => {
+        // Fallback if browser blocks unmuted autoplay in a newly opened tab
+        player.muted = true;
+        unmuteBtn.style.display = "inline-block";
+        player.play().catch(() => {});
+      });
+    }
+  };
+  player.onloadeddata = () => {
+    player.onloadeddata = null;
+    attemptPlay();
+  };
+  player.load();
+  attemptPlay();
 
   unmuteBtn.onclick = () => {
     player.muted = false;
