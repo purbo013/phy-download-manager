@@ -379,14 +379,31 @@ function resolveVideoUrl(videoEl) {
     }
   }
 
-  // On TikTok feed/profile, find the specific video link ONLY within this single video's card
+  // On TikTok feed/profile, find the specific video link or xgwrapper video ID ONLY within this single video's card
   if (host.includes("tiktok.com") && !window.location.pathname.includes("/video/")) {
     let el = videoEl.closest('[data-e2e="recommend-list-item-container"], [data-e2e="browse-video"], article') || videoEl.parentElement;
+    let foundAuthor = "";
+    let foundVideoId = "";
     for (let depth = 0; el && depth < 8; depth++) {
       if (el === document.body || el === document.documentElement || el.querySelectorAll("video").length > 1) break;
       const link = el.querySelector('a[href*="/video/"]');
       if (link && link.href) return link.href;
+
+      if (!foundVideoId && el.id) {
+        const idMatch = el.id.match(/(\d{18,20})/);
+        if (idMatch) foundVideoId = idMatch[1];
+      }
+      if (!foundAuthor) {
+        const aLink = el.querySelector('a[href^="/@"]');
+        if (aLink) {
+          const m = aLink.getAttribute("href").match(/^\/@([^/?#]+)/);
+          if (m) foundAuthor = m[1];
+        }
+      }
       el = el.parentElement;
+    }
+    if (foundVideoId && foundAuthor) {
+      return `https://www.tiktok.com/@${foundAuthor}/video/${foundVideoId}`;
     }
   }
 
@@ -897,6 +914,10 @@ function scanDomForMedia() {
 
 function isVideoVisible(v, vw, vh) {
   if (dismissedVideos.has(v)) return false;
+  const st = window.getComputedStyle(v);
+  if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) < 0.1) {
+    return false;
+  }
   const rect = v.getBoundingClientRect();
   if (rect.width < 160 || rect.height < 100) return false;
 
@@ -904,7 +925,22 @@ function isVideoVisible(v, vw, vh) {
   const visH = Math.max(0, Math.min(rect.bottom, vh) - Math.max(rect.top, 0));
   const visArea = visW * visH;
   const totalArea = rect.width * rect.height;
-  return visArea >= Math.min(160 * 100 * 0.25, totalArea * 0.2);
+  if (visArea < Math.min(160 * 100 * 0.25, totalArea * 0.2)) return false;
+
+  // Ensure another <video> isn't stacked on top of this one at its center
+  const cx = Math.max(0, Math.min(vw - 1, rect.left + rect.width / 2));
+  const cy = Math.max(0, Math.min(vh - 1, rect.top + rect.height / 2));
+  try {
+    const stack = document.elementsFromPoint(cx, cy);
+    for (const el of stack) {
+      if (el === v) break;
+      if (el.tagName === "VIDEO" && el !== v) {
+        return false;
+      }
+    }
+  } catch (e) {}
+
+  return true;
 }
 
 function positionFloatingPanels() {
