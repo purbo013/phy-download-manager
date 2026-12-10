@@ -24,21 +24,36 @@ function formatBytes(bytes) {
 }
 
 // ============================================
-// --- In-Page IDM Download Progress Popup ---
+// --- In-Page IDM Download Progress Popup (Multi-Download) ---
 // ============================================
+const activeDownloadDialogs = new Map(); // downloadId -> { minimizeToTray, closePopup }
+
+function getTrayStack() {
+  let stack = document.getElementById("apexget-tray-stack");
+  if (!stack) {
+    stack = document.createElement("div");
+    stack.id = "apexget-tray-stack";
+    stack.className = "idm-tray-stack";
+    document.body.appendChild(stack);
+  }
+  return stack;
+}
+
 function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBridgeUrl = null, bridgeTried = false) {
-  const existing = document.getElementById("apexget-download-popup");
-  if (existing) existing.remove();
-  const existingTray = document.getElementById("apexget-download-tray");
-  if (existingTray) existingTray.remove();
-  if (popupInterval) clearInterval(popupInterval);
+  // If this exact downloadId already has a dialog, replace it; otherwise minimize any open dialog to tray
+  if (activeDownloadDialogs.has(downloadId)) {
+    activeDownloadDialogs.get(downloadId).closePopup();
+  } else {
+    for (const dlg of activeDownloadDialogs.values()) {
+      dlg.minimizeToTray();
+    }
+  }
 
   activePopupDownloadId = downloadId;
   let isPaused = false;
-  let isMinimized = false;
+  let localInterval = null;
 
   const popup = document.createElement("div");
-  popup.id = "apexget-download-popup";
   popup.className = "idm-popup-overlay";
   const safeTitle = escapeHtml(title || "Video");
   const safeQuality = escapeHtml(qualityLabel || "");
@@ -59,25 +74,25 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
       <div class="idm-popup-fileinfo">
         <div class="idm-popup-filename" title="${safeTitle}">${safeTitle}</div>
         <div class="idm-popup-statusline">
-          <span id="idmPopupStatus">Menghubungkan...</span>
-          <span id="idmPopupPercent" style="font-weight: 700; color: #2563eb;">0%</span>
+          <span class="idm-popup-status">Menghubungkan...</span>
+          <span class="idm-popup-percent" style="font-weight: 700; color: #2563eb;">0%</span>
         </div>
       </div>
       <div class="idm-popup-progressbar-bg">
-        <div id="idmPopupProgressFill" class="idm-popup-progressbar-fill"></div>
+        <div class="idm-popup-progressbar-fill"></div>
       </div>
       <div class="idm-popup-metrics">
         <div class="idm-metric-item">
           <span class="idm-metric-label">Ukuran / Terunduh:</span>
-          <span class="idm-metric-val" id="idmPopupSize">-</span>
+          <span class="idm-metric-val idm-val-size">-</span>
         </div>
         <div class="idm-metric-item">
           <span class="idm-metric-label">Kecepatan Transfer:</span>
-          <span class="idm-metric-val" id="idmPopupSpeed" style="color: #0284c7;">-</span>
+          <span class="idm-metric-val idm-val-speed" style="color: #0284c7;">-</span>
         </div>
         <div class="idm-metric-item">
           <span class="idm-metric-label">Sisa Waktu (ETA):</span>
-          <span class="idm-metric-val" id="idmPopupETA">-</span>
+          <span class="idm-metric-val idm-val-eta">-</span>
         </div>
         <div class="idm-metric-item">
           <span class="idm-metric-label">Kualitas:</span>
@@ -86,16 +101,15 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
       </div>
     </div>
     <div class="idm-popup-footer">
-      <button class="idm-btn warning" id="idmBtnPause">Pause</button>
-      <button class="idm-btn danger" id="idmBtnStop">Stop</button>
-      <button class="idm-btn" id="idmBtnPlayFile" style="display: none;">Play</button>
-      <button class="idm-btn primary" id="idmBtnClosePopup">Tutup</button>
+      <button class="idm-btn warning idm-btn-pause">Pause</button>
+      <button class="idm-btn danger idm-btn-stop">Stop</button>
+      <button class="idm-btn idm-btn-play" style="display: none;">Play</button>
+      <button class="idm-btn primary idm-btn-close">Tutup</button>
     </div>
   `;
 
   // Mini tray pill (shown when minimized)
   const tray = document.createElement("div");
-  tray.id = "apexget-download-tray";
   tray.className = "idm-tray-pill";
   tray.style.setProperty("display", "none", "important");
   tray.title = "Klik untuk membuka kembali progres unduhan";
@@ -106,41 +120,54 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
     <div class="idm-tray-info">
       <div class="idm-tray-top">
         <span class="idm-tray-title">${safeTitle}</span>
-        <span id="idmTrayPercent">0%</span>
+        <span class="idm-tray-percent">0%</span>
       </div>
       <div class="idm-tray-bar-bg">
-        <div id="idmTrayBarFill" class="idm-tray-bar-fill"></div>
+        <div class="idm-tray-bar-fill"></div>
       </div>
     </div>
   `;
 
   document.body.appendChild(popup);
-  document.body.appendChild(tray);
+  getTrayStack().appendChild(tray);
 
   const btnMin = popup.querySelector(".idm-popup-min");
   const btnClose = popup.querySelector(".idm-popup-close");
-  const btnCloseFooter = popup.querySelector("#idmBtnClosePopup");
-  const btnPause = popup.querySelector("#idmBtnPause");
-  const btnStop = popup.querySelector("#idmBtnStop");
-  const btnPlayFile = popup.querySelector("#idmBtnPlayFile");
+  const btnCloseFooter = popup.querySelector(".idm-btn-close");
+  const btnPause = popup.querySelector(".idm-btn-pause");
+  const btnStop = popup.querySelector(".idm-btn-stop");
+  const btnPlayFile = popup.querySelector(".idm-btn-play");
+
+  const statusEl = popup.querySelector(".idm-popup-status");
+  const pctEl = popup.querySelector(".idm-popup-percent");
+  const fillEl = popup.querySelector(".idm-popup-progressbar-fill");
+  const sizeEl = popup.querySelector(".idm-val-size");
+  const speedEl = popup.querySelector(".idm-val-speed");
+  const etaEl = popup.querySelector(".idm-val-eta");
+  const trayPct = tray.querySelector(".idm-tray-percent");
+  const trayFill = tray.querySelector(".idm-tray-bar-fill");
 
   function closePopup() {
-    if (popupInterval) clearInterval(popupInterval);
+    if (localInterval) clearInterval(localInterval);
     popup.remove();
     tray.remove();
+    activeDownloadDialogs.delete(downloadId);
   }
 
   function minimizeToTray() {
-    isMinimized = true;
     popup.style.setProperty("display", "none", "important");
     tray.style.setProperty("display", "flex", "important");
   }
 
   function restoreFromTray() {
-    isMinimized = false;
+    for (const [otherId, dlg] of activeDownloadDialogs.entries()) {
+      if (otherId !== downloadId) dlg.minimizeToTray();
+    }
     tray.style.setProperty("display", "none", "important");
     popup.style.setProperty("display", "flex", "important");
   }
+
+  activeDownloadDialogs.set(downloadId, { minimizeToTray, closePopup });
 
   btnMin.onclick = (e) => { e.stopPropagation(); minimizeToTray(); };
   tray.onclick = (e) => { e.stopPropagation(); restoreFromTray(); };
@@ -149,10 +176,6 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
 
   btnPause.onclick = (e) => {
     e.stopPropagation();
-    const statusEl = document.getElementById("idmPopupStatus");
-    const fillEl = document.getElementById("idmPopupProgressFill");
-    const trayFill = document.getElementById("idmTrayBarFill");
-
     if (!isPaused) {
       btnPause.disabled = true;
       chrome.runtime.sendMessage({ type: "PAUSE_DOWNLOAD", download_id: downloadId }, () => {
@@ -199,8 +222,8 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
 
   // Poll progress every 800ms
   function startPolling() {
-    if (popupInterval) clearInterval(popupInterval);
-    popupInterval = setInterval(() => {
+    if (localInterval) clearInterval(localInterval);
+    localInterval = setInterval(() => {
     try {
       chrome.runtime.sendMessage({
         type: "GET_DOWNLOAD_STATUS",
@@ -213,15 +236,6 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
         if (item.total_bytes > 0 && item.downloaded_bytes > 0) {
           pct = Math.max(pct, Math.floor((item.downloaded_bytes / item.total_bytes) * 100));
         }
-
-        const statusEl = document.getElementById("idmPopupStatus");
-        const pctEl = document.getElementById("idmPopupPercent");
-        const fillEl = document.getElementById("idmPopupProgressFill");
-        const sizeEl = document.getElementById("idmPopupSize");
-        const speedEl = document.getElementById("idmPopupSpeed");
-        const etaEl = document.getElementById("idmPopupETA");
-        const trayPct = document.getElementById("idmTrayPercent");
-        const trayFill = document.getElementById("idmTrayBarFill");
 
         if (fillEl) fillEl.style.setProperty("width", pct + "%", "important");
         if (pctEl) pctEl.textContent = pct + "%";
@@ -274,7 +288,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
           if (btnPause) btnPause.style.display = "none";
           if (btnStop) btnStop.style.display = "none";
           if (btnPlayFile) btnPlayFile.style.display = "inline-block";
-          clearInterval(popupInterval);
+          clearInterval(localInterval);
         } else if (item.status === "paused") {
           isPaused = true;
           if (btnPause) btnPause.textContent = "Lanjutkan";
@@ -289,14 +303,13 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
           if (statusEl) statusEl.textContent = pct >= 100 ? "Menggabungkan video & audio..." : "Sedang Mengunduh...";
         } else if (item.status === "error") {
           const errMsg = item.error_message || "Terjadi kesalahan";
-          // Auto-fallback once to Browser-Bridge when server returns 403/Forbidden on direct/HLS URL
           if (
             fallbackBridgeUrl &&
             !bridgeTried &&
             /^https?:\/\//i.test(fallbackBridgeUrl) &&
             (errMsg.includes("403") || errMsg.toLowerCase().includes("forbidden"))
           ) {
-            clearInterval(popupInterval);
+            clearInterval(localInterval);
             if (statusEl) {
               statusEl.textContent = "Server 403 — beralih ke Browser Bridge...";
               statusEl.style.color = "#d97706";
@@ -308,6 +321,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
               filename: cleanName
             }, (brResp) => {
               if (brResp && brResp.success && brResp.data && brResp.data.download_id) {
+                closePopup();
                 showDownloadProgressPopup(brResp.data.download_id, title, qualityLabel + " (Bridge)", fallbackBridgeUrl, true);
               } else if (statusEl) {
                 statusEl.textContent = "Gagal: " + errMsg;
@@ -322,11 +336,11 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
           }
           if (btnPause) btnPause.textContent = "Coba Lagi";
           isPaused = true;
-          clearInterval(popupInterval);
+          clearInterval(localInterval);
         }
       });
     } catch (e) {
-      clearInterval(popupInterval);
+      clearInterval(localInterval);
     }
   }, 800);
   }

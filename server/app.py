@@ -359,7 +359,8 @@ async def bridge_init(req: BridgeInitReq):
     save_dir = os.path.join(default_dir, category) if settings.get("auto_categorize", "true") == "true" else default_dir
     Path(save_dir).mkdir(parents=True, exist_ok=True)
 
-    temp_path = os.path.join(save_dir, filename + (".hls.ts.apexget" if req.is_hls else ".apexget"))
+    base_path = os.path.join(save_dir, filename)
+    temp_path = f"{base_path}.{d_id}.hls.ts.apexget" if req.is_hls else f"{base_path}.{d_id}.apexget"
     with open(temp_path, "wb") as f:
         pass
 
@@ -388,7 +389,8 @@ async def bridge_chunk(download_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Download not found")
     chunk = await request.body()
     base_temp = os.path.join(rec["save_directory"], rec["filename"])
-    temp_path = base_temp + ".hls.ts.apexget" if os.path.exists(base_temp + ".hls.ts.apexget") else base_temp + ".apexget"
+    hls_cand = f"{base_temp}.{download_id}.hls.ts.apexget"
+    temp_path = hls_cand if os.path.exists(hls_cand) else f"{base_temp}.{download_id}.apexget"
     if chunk:
         def _append():
             with open(temp_path, "ab") as f:
@@ -424,8 +426,8 @@ async def bridge_complete(download_id: str):
             n += 1
         target_path = f"{base} ({n}){ext}"
     final_filename = os.path.basename(target_path)
-    hls_temp = os.path.join(rec["save_directory"], rec["filename"] + ".hls.ts.apexget")
-    temp_path = os.path.join(rec["save_directory"], rec["filename"] + ".apexget")
+    hls_temp = os.path.join(rec["save_directory"], f"{rec['filename']}.{download_id}.hls.ts.apexget")
+    temp_path = os.path.join(rec["save_directory"], f"{rec['filename']}.{download_id}.apexget")
     if os.path.exists(hls_temp):
         # Remux HLS TS stream to clean MP4 using ffmpeg
         proc = await asyncio.create_subprocess_exec(

@@ -378,12 +378,21 @@
   color: #991b1b !important;
 }
 
-/* Minimized Tray Pill (Bottom-Right) */
-.idm-tray-pill {
+/* Minimized Tray Stack (Bottom-Right) */
+.idm-tray-stack {
   position: fixed !important;
   bottom: 16px !important;
   right: 16px !important;
   z-index: 2147483647 !important;
+  display: flex !important;
+  flex-direction: column-reverse !important;
+  align-items: flex-end !important;
+  gap: 8px !important;
+  pointer-events: none !important;
+}
+
+.idm-tray-pill {
+  position: relative !important;
   display: none;
   align-items: center !important;
   gap: 8px !important;

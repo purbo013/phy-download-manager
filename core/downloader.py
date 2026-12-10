@@ -228,7 +228,7 @@ class DownloadTask:
         self.speed_limiter = SpeedLimiter(self.speed_limit_kbps)
         self.file_lock = asyncio.Lock()
         self.target_path = os.path.join(self.save_dir, self.filename)
-        self.temp_path = self.target_path + ".apexget"
+        self.temp_path = f"{self.target_path}.{self.id}.apexget"
 
         # Speed metrics
         self.speed_bps = 0
@@ -345,7 +345,7 @@ class DownloadTask:
             self.save_dir = os.path.join(parent_dir, new_category)
 
         self.target_path = os.path.join(self.save_dir, self.filename)
-        self.temp_path = self.target_path + ".apexget"
+        self.temp_path = f"{self.target_path}.{self.id}.apexget"
 
         return {
             "total_bytes": self.total_bytes,
