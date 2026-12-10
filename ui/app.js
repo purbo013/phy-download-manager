@@ -326,6 +326,30 @@ function renderTable() {
   });
 }
 
+function getCategoryIconHTML(category) {
+  if (category === "Videos") {
+    return `<div class="file-icon-badge video"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2.5"></rect><polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"></polygon></svg></div>`;
+  }
+  if (category === "Music") {
+    return `<div class="file-icon-badge music"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg></div>`;
+  }
+  if (category === "Programs") {
+    return `<div class="file-icon-badge program"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg></div>`;
+  }
+  if (category === "Compressed") {
+    return `<div class="file-icon-badge archive"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg></div>`;
+  }
+  if (category === "Documents") {
+    return `<div class="file-icon-badge doc"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></div>`;
+  }
+  return `<div class="file-icon-badge other"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg></div>`;
+}
+
+function formatDateShort(dateStr) {
+  if (!dateStr) return "-";
+  return String(dateStr).replace("T", " ").slice(0, 16);
+}
+
 function getRowHTML(d, rowNum) {
   let percent = 0;
   if (d.progress_percent !== undefined) {
@@ -345,7 +369,7 @@ function getRowHTML(d, rowNum) {
     <td>${rowNum}</td>
     <td>
       <div class="file-name-cell" title="${safeFilename}">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+        ${getCategoryIconHTML(d.category)}
         <span>${safeFilename}</span>
       </div>
     </td>
@@ -364,8 +388,8 @@ function getRowHTML(d, rowNum) {
     </td>
     <td>${d.status === "downloading" ? speedText : "-"}</td>
     <td>${d.status === "downloading" ? etaText : "-"}</td>
-    <td><span style="background: rgba(51,65,85,0.4); padding: 2px 6px; border-radius: 4px; font-size: 0.72rem;">${escapeHtml(d.category)}</span></td>
-    <td style="color: var(--text-muted); font-size: 0.75rem;">${escapeHtml(d.created_at || "-")}</td>
+    <td><span class="category-pill">${escapeHtml(d.category || "Other")}</span></td>
+    <td style="color: var(--text-muted); font-size: 0.74rem;" title="${escapeHtml(d.created_at || "")}">${escapeHtml(formatDateShort(d.created_at))}</td>
     <td>
       <div class="row-actions">
         ${

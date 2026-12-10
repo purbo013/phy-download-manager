@@ -11,11 +11,13 @@
   <!-- Top Toolbar -->
   <header class="toolbar">
     <div class="brand">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-        <polyline points="7 10 12 15 17 10"></polyline>
-        <line x1="12" y1="15" x2="12" y2="3"></line>
-      </svg>
+      <div class="brand-logo">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+      </div>
       <span>Phy DM</span>
       <span class="brand-badge">v<span id="versionText">1.0.0</span></span>
     </div>
@@ -91,7 +93,15 @@
         <span>Site</span>
       </button>
 
-      <input type="text" id="searchDownloads" class="form-control" placeholder="Cari file..." style="flex: 1; min-width: 100px; max-width: 170px; height: 32px; padding: 4px 10px; font-size: 0.76rem; margin: 0 2px; border-radius: 9999px;">
+      <div class="search-box">
+        <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input type="text" id="searchDownloads" class="form-control search-input" placeholder="Cari file atau URL...">
+      </div>
+
+      <div class="divider"></div>
 
       <button class="btn-tool" id="btnOpenBrowserModal" title="Inject / Pasang Ekstensi ke Browser Pilihan">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -161,7 +171,7 @@
         <div class="menu-item" data-category="paused">
           <div class="menu-item-content">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
-            <span>Belum Selesai / Jeda</span>
+            <span>Tertunda / Jeda</span>
           </div>
           <span class="count-badge" id="countPaused">0</span>
         </div>
@@ -219,15 +229,15 @@
         <table>
           <thead>
             <tr>
-              <th style="width: 34px;">#</th>
+              <th style="width: 38px;">#</th>
               <th>Nama File</th>
-              <th style="width: 78px;">Ukuran</th>
-              <th style="width: 146px;">Status / Progres</th>
-              <th style="width: 82px;">Kecepatan</th>
-              <th style="width: 64px;">Sisa</th>
-              <th style="width: 88px;">Kategori</th>
-              <th style="width: 120px;">Tanggal</th>
-              <th style="width: 118px;">Aksi</th>
+              <th style="width: 86px;">Ukuran</th>
+              <th style="width: 174px;">Status / Progres</th>
+              <th style="width: 86px;">Kecepatan</th>
+              <th style="width: 68px;">Sisa</th>
+              <th style="width: 106px;">Kategori</th>
+              <th style="width: 132px;">Tanggal</th>
+              <th style="width: 112px;">Aksi</th>
             </tr>
           </thead>
           <tbody id="downloadTableBody">
