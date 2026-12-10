@@ -346,23 +346,33 @@ function renderTable() {
   });
 }
 
-function getCategoryIconHTML(category) {
+function getFileExtension(filename) {
+  if (!filename) return "FILE";
+  const base = String(filename).split(/[?#]/)[0].trim();
+  const idx = base.lastIndexOf(".");
+  if (idx <= 0 || idx === base.length - 1) return "FILE";
+  return base.slice(idx + 1).toUpperCase().slice(0, 4);
+}
+
+function getCategoryIconHTML(category, filename) {
+  const ext = escapeHtml(getFileExtension(filename));
+  const tag = `<span class="file-ext-tag">${ext}</span>`;
   if (category === "Videos") {
-    return `<div class="file-icon-badge video"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2.5"></rect><polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"></polygon></svg></div>`;
+    return `<div class="file-icon-badge video"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2.5"></rect><polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"></polygon></svg>${tag}</div>`;
   }
   if (category === "Music") {
-    return `<div class="file-icon-badge music"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg></div>`;
+    return `<div class="file-icon-badge music"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>${tag}</div>`;
   }
   if (category === "Programs") {
-    return `<div class="file-icon-badge program"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg></div>`;
+    return `<div class="file-icon-badge program"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>${tag}</div>`;
   }
   if (category === "Compressed") {
-    return `<div class="file-icon-badge archive"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg></div>`;
+    return `<div class="file-icon-badge archive"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"></path><rect x="1" y="3" width="22" height="5" rx="1"></rect><line x1="10" y1="12" x2="14" y2="12"></line></svg>${tag}</div>`;
   }
   if (category === "Documents") {
-    return `<div class="file-icon-badge doc"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></div>`;
+    return `<div class="file-icon-badge doc"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>${tag}</div>`;
   }
-  return `<div class="file-icon-badge other"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg></div>`;
+  return `<div class="file-icon-badge other"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>${tag}</div>`;
 }
 
 function formatDateShort(dateStr) {
@@ -413,7 +423,7 @@ function getRowHTML(d, rowNum) {
     <td>${rowNum}</td>
     <td>
       <div class="file-name-cell" title="${safeFilename}">
-        ${getCategoryIconHTML(d.category)}
+        ${getCategoryIconHTML(d.category, d.filename)}
         <span>${safeFilename}</span>
       </div>
     </td>
