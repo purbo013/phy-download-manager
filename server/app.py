@@ -23,7 +23,8 @@ BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False
 BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", BASE_DIR))
 sys.path.insert(0, str(BUNDLE_DIR))
 
-from core.database import db, detect_category
+from core.database import db, detect_category, DEFAULT_SETTINGS
+DEFAULT_DOWNLOAD_DIR = DEFAULT_SETTINGS["default_download_dir"]
 from core.queue_manager import QueueManager
 from core.grabber import sanitize_filename, is_audio_format
 from core.updater import Updater
