@@ -1,9 +1,9 @@
 @echo off
-title ApexGet Portable Updater
+title Phy Download Manager - Updater
 cd /d "%~dp0"
 
 echo ===================================================
-echo   ApexGet Portable - Update Manager
+echo   Phy Download Manager - Update Manager
 echo ===================================================
 echo Direktori data (riwayat unduhan dan konfigurasi)
 echo akan selalu aman dan tidak akan terhapus.

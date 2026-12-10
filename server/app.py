@@ -27,7 +27,7 @@ from core.queue_manager import QueueManager
 from core.grabber import sanitize_filename, is_audio_format
 from core.updater import Updater
 
-app = FastAPI(title="ApexGet Download Manager", version="1.0.1")
+app = FastAPI(title="Phy Download Manager", version="1.0.1")
 
 # Enable wide CORS for browser extension and local client
 app.add_middleware(
@@ -676,4 +676,4 @@ async def serve_index():
     index_file = UI_DIR / "index.html"
     if index_file.exists():
         return FileResponse(str(index_file))
-    return JSONResponse({"status": "ApexGet Server Running", "port": 9614})
+    return JSONResponse({"status": "Phy Download Manager Server Running", "port": 9614})

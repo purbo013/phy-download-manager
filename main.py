@@ -109,12 +109,12 @@ def run_with_system_tray(url: str, port: int):
         os._exit(0)
 
     menu = pystray.Menu(
-        Item("Buka Dashboard ApexGet", on_open, default=True),
+        Item("Buka Dashboard Phy Download Manager", on_open, default=True),
         Item("Jeda Semua Unduhan", on_pause_all),
         Item("Lanjutkan Semua", on_resume_all),
         Item("Keluar", on_exit),
     )
-    tray_icon = pystray.Icon("ApexGet", _create_tray_image(), "ApexGet Download Manager", menu)
+    tray_icon = pystray.Icon("PhyDownloadManager", _create_tray_image(), "Phy Download Manager", menu)
     tray_icon.run()
 
 
@@ -125,7 +125,7 @@ if __name__ == "__main__":
     if is_port_in_use(port):
         if check_apexget_running(url):
             print("=====================================================")
-            print("  ApexGet sudah berjalan di latar belakang.")
+            print("  Phy Download Manager sudah berjalan di latar belakang.")
             print(f"  Membuka jendela antarmuka: {url}")
             print("=====================================================")
             open_desktop_window(url)
@@ -134,7 +134,7 @@ if __name__ == "__main__":
             print(f"[PERINGATAN] Port {port} sedang digunakan oleh proses lain.")
 
     print("=====================================================")
-    print("  ApexGet - Portable Download Manager (System Tray)")
+    print("  Phy Download Manager - Portable (System Tray)")
     print(f"  Listening on: {url}")
     print("=====================================================")
 

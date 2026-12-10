@@ -1,4 +1,4 @@
-# ApexGet Portable Download Manager
+# Phy Download Manager (Portable)
 
 Aplikasi pengelola unduhan desktop (*Download Manager*) portable berkecepatan tinggi dengan fitur multi-segment paralel, pause/resume cerdas, antarmuka desktop modern, penangkap streaming video (*Media Grabber* via yt-dlp + FFmpeg), dan integrasi ekstensi browser (*Chrome/Edge Manifest V3*).
 

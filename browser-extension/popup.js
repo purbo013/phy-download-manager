@@ -149,9 +149,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       referer: activeTab.url
     }, (resp) => {
       if (resp && resp.success) {
-        alert("Unduhan berhasil dikirim ke ApexGet!");
+        alert("Unduhan berhasil dikirim ke Phy Download Manager!");
       } else {
-        alert("Gagal mengirim ke ApexGet. Pastikan engine desktop sedang berjalan.");
+        alert("Gagal mengirim ke Phy Download Manager. Pastikan engine desktop sedang berjalan.");
       }
     });
   };

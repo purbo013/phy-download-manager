@@ -1,5 +1,5 @@
-// ApexGet Classic IDM Floating Grabber & Real-Time Progress Popup v1.0.1
-console.log("[ApexGet] IDM Floating Grabber v1.0.1 loaded.");
+// Phy Download Manager Classic IDM Floating Grabber & Real-Time Progress Popup v1.0.1
+console.log("[Phy Download Manager] IDM Floating Grabber v1.0.1 loaded.");
 
 let cachedProbeResults = {};
 let activePopupDownloadId = null;
@@ -48,7 +48,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
           <polygon points="3,2 14,8 3,14" fill="#16a34a" />
         </svg>
-        <span>ApexGet - Download Progress</span>
+        <span>Phy Download Manager - Progress</span>
       </div>
       <div class="idm-popup-header-btns">
         <button class="idm-popup-min" title="Minimize ke Tray">&minus;</button>
@@ -379,7 +379,7 @@ function createIDMPanel(videoEl) {
   panel.style.display = "none";
 
   panel.innerHTML = `
-    <div class="idm-panel-main" title="Unduh video ini dengan ApexGet Download Manager">
+    <div class="idm-panel-main" title="Unduh video ini dengan Phy Download Manager">
       <div class="idm-panel-icon">
         <svg viewBox="0 0 16 16" fill="none">
           <defs>
@@ -399,7 +399,7 @@ function createIDMPanel(videoEl) {
     <div class="idm-quality-menu">
       <div class="idm-quality-header">
         <span>Resolusi Video:</span>
-        <span style="font-size: 9.5px; color: #64748b; font-weight: normal;">(ApexGet)</span>
+        <span style="font-size: 9.5px; color: #64748b; font-weight: normal;">(Phy DM)</span>
       </div>
       <div class="idm-quality-list">
         <div class="idm-quality-loading">
@@ -472,13 +472,13 @@ function createIDMPanel(videoEl) {
                 Boolean(opt.bridge_url)
               );
             } else if (resp && resp.offline) {
-              alert("ApexGet Desktop belum berjalan (port 9614 offline).\nSilakan jalankan Run.bat terlebih dahulu lalu coba lagi.");
+              alert("Phy Download Manager belum berjalan (port 9614 offline).\nSilakan jalankan Run.bat terlebih dahulu lalu coba lagi.");
             } else {
-              alert("Gagal memulai unduhan: " + ((resp && resp.error) || "Pastikan ApexGet Desktop aktif di latar belakang."));
+              alert("Gagal memulai unduhan: " + ((resp && resp.error) || "Pastikan Phy Download Manager aktif di latar belakang."));
             }
           });
         } catch (err) {
-          alert("Silakan refresh halaman web ini (tekan F5) agar ekstensi ApexGet dapat tersambung kembali.");
+          alert("Silakan refresh halaman web ini (tekan F5) agar ekstensi Phy Download Manager dapat tersambung kembali.");
         }
       };
 
@@ -622,7 +622,7 @@ function createIDMPanel(videoEl) {
           populateOptions(resp.data.options, resp.data.title, targetUrl);
         } else {
           const reason = (resp && resp.offline)
-            ? "ApexGet Desktop tidak aktif (jalankan Run.bat)"
+            ? "Phy Download Manager tidak aktif (jalankan Run.bat)"
             : ((resp && resp.data && resp.data.error) || (resp && resp.error) || "Gagal memuat resolusi yang tersedia");
           showSniffedFallback(reason);
         }
@@ -666,7 +666,7 @@ function createIDMPanel(videoEl) {
   btnHelp.onclick = (e) => {
     e.stopPropagation();
     e.preventDefault();
-    alert("ApexGet Video Grabber:\nKlik tombol ini untuk melihat resolusi yang tersedia dan unduh langsung dengan dialog progres real-time.");
+    alert("Phy Download Manager Video Grabber:\nKlik tombol ini untuk melihat resolusi yang tersedia dan unduh langsung dengan dialog progres real-time.");
   };
 
   return panel;

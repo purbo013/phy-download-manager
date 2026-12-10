@@ -1,9 +1,9 @@
 @echo off
-title Hentikan ApexGet Download Manager
+title Hentikan Phy Download Manager
 cd /d "%~dp0"
 
 echo ===================================================
-echo   Menghentikan ApexGet Download Manager...
+echo   Menghentikan Phy Download Manager...
 echo ===================================================
 
 for /f "tokens=5" %%a in ('netstat -aon ^| findstr ":9614" ^| findstr "LISTENING"') do (
@@ -12,5 +12,5 @@ for /f "tokens=5" %%a in ('netstat -aon ^| findstr ":9614" ^| findstr "LISTENING
 )
 
 echo.
-echo ApexGet telah berhasil dihentikan.
+echo Phy Download Manager telah berhasil dihentikan.
 timeout /t 2 >nul

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "ApexGet Download Manager Integration",
+  "name": "Phy Download Manager Integration",
   "version": "1.0.1",
-  "description": "Integrasi resmi ApexGet Download Manager untuk menangkap unduhan otomatis dan streaming video di browser.",
+  "description": "Integrasi resmi Phy Download Manager untuk menangkap unduhan otomatis dan streaming video di browser.",
   "permissions": [
     "downloads",
     "storage",
@@ -29,6 +29,6 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "ApexGet Download Manager"
+    "default_title": "Phy Download Manager"
   }
 }

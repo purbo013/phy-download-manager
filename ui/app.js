@@ -11,11 +11,11 @@ let notifyOnComplete = true;
 function notifyDownloadComplete(filename) {
   if (!notifyOnComplete || !("Notification" in window)) return;
   if (Notification.permission === "granted") {
-    new Notification("ApexGet - Unduhan Selesai", { body: filename || "File berhasil diunduh" });
+    new Notification("Phy Download Manager - Unduhan Selesai", { body: filename || "File berhasil diunduh" });
   } else if (Notification.permission !== "denied") {
     Notification.requestPermission().then((perm) => {
       if (perm === "granted") {
-        new Notification("ApexGet - Unduhan Selesai", { body: filename || "File berhasil diunduh" });
+        new Notification("Phy Download Manager - Unduhan Selesai", { body: filename || "File berhasil diunduh" });
       }
     });
   }
@@ -561,7 +561,7 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("inputFilename").value = "";
       loadDownloads();
     } catch (e) {
-      alert("Gagal menghubungi server ApexGet: " + e.message);
+      alert("Gagal menghubungi server Phy Download Manager: " + e.message);
     } finally {
       btn.disabled = false;
       btn.textContent = "Mulai Unduh";

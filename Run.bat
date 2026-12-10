@@ -1,9 +1,9 @@
 @echo off
-title ApexGet Portable Download Manager
+title Phy Download Manager
 cd /d "%~dp0"
 
 echo ===================================================
-echo   ApexGet Portable Download Manager
+echo   Phy Download Manager
 echo   Menjalankan aplikasi portable...
 echo ===================================================
 

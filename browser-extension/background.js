@@ -293,12 +293,12 @@ function setupContextMenus() {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: "apexget-download-link",
-      title: "Download with ApexGet",
+      title: "Download with Phy Download Manager",
       contexts: ["link", "video", "audio"]
     });
     chrome.contextMenus.create({
       id: "apexget-grab-page",
-      title: "Grab Video / Media di Halaman Ini (ApexGet)",
+      title: "Grab Video / Media di Halaman Ini (Phy Download Manager)",
       contexts: ["page"]
     });
   });
