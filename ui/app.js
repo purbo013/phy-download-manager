@@ -210,6 +210,8 @@ function handleWsMessage(msg) {
       notifyDownloadComplete(msg.filename);
     }
     loadDownloads();
+  } else if (msg.type === "play_media") {
+    openPlayerModal(msg.download_id, msg.filename || "");
   }
 }
 
@@ -383,6 +385,8 @@ async function actionDelete(id) {
   if (confirm("Hapus unduhan ini dari daftar?")) {
     await fetch(`/api/downloads/${id}/delete`, { method: "POST" });
     loadDownloads();
+  } else if (msg.type === "play_media") {
+    openPlayerModal(msg.download_id, msg.filename || "");
   }
 }
 

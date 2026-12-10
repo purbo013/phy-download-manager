@@ -724,8 +724,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "OPEN_FILE") {
-    chrome.tabs.create({ url: `${PHY_API}/?play=${encodeURIComponent(message.download_id)}` })
-      .then(() => sendResponse({ success: true }))
+    fetch(`${PHY_API}/api/downloads/${encodeURIComponent(message.download_id)}/play`, { method: "POST" })
+      .then(res => res.json())
+      .then(data => sendResponse(data))
       .catch(err => sendResponse({ success: false, error: err.message }));
     return true;
   }

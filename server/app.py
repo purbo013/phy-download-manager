@@ -243,6 +243,33 @@ async def stream_download_file(download_id: str):
     return FileResponse(file_path, filename=rec["filename"])
 
 
+@app.post("/api/downloads/{download_id}/play")
+async def play_download_in_app(download_id: str):
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+    file_path = os.path.normpath(os.path.join(rec["save_directory"], rec["filename"]))
+    if not os.path.exists(file_path):
+        return {"success": False, "message": "File tidak ditemukan"}
+
+    show_cb = getattr(app.state, "show_window_cb", None)
+    if connected_websockets or show_cb:
+        await broadcast_ws({
+            "type": "play_media",
+            "download_id": download_id,
+            "filename": rec["filename"]
+        })
+        if callable(show_cb):
+            try:
+                show_cb()
+            except Exception:
+                pass
+        return {"success": True, "mode": "desktop_popup"}
+
+    # Headless fallback: open in default Windows player visibly
+    return await open_download_file(download_id)
+
+
 @app.post("/api/downloads/{download_id}/open-file")
 async def open_download_file(download_id: str):
     rec = await db.get_download(download_id)

@@ -154,6 +154,7 @@ def run_standalone_desktop(url: str, port: int):
             background_color="#0f172a"
         )
         window_ref["win"] = win
+        fastapi_app.state.show_window_cb = show_main_window
 
         def on_closing():
             if not is_quitting and tray_ref.get("icon") is not None:
