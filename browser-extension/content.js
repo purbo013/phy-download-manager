@@ -137,6 +137,28 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
   const btnPause = popup.querySelector(".idm-btn-pause");
   const btnStop = popup.querySelector(".idm-btn-stop");
   const btnPlayFile = popup.querySelector(".idm-btn-play");
+  const popupHeader = popup.querySelector(".idm-popup-header");
+
+  // Make progress dialog draggable by its header
+  if (popupHeader) {
+    let dlgDrag = null;
+    popupHeader.addEventListener("mousedown", (e) => {
+      if (e.target.closest("button")) return;
+      const r = popup.getBoundingClientRect();
+      dlgDrag = { sx: e.clientX, sy: e.clientY, left: r.left, top: r.top };
+      e.preventDefault();
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!dlgDrag) return;
+      const nx = Math.max(8, Math.min(window.innerWidth - popup.offsetWidth - 8, dlgDrag.left + (e.clientX - dlgDrag.sx)));
+      const ny = Math.max(8, Math.min(window.innerHeight - 50, dlgDrag.top + (e.clientY - dlgDrag.sy)));
+      popup.style.setProperty("left", `${Math.round(nx)}px`, "important");
+      popup.style.setProperty("top", `${Math.round(ny)}px`, "important");
+      popup.style.setProperty("right", "auto", "important");
+      popup.style.setProperty("bottom", "auto", "important");
+    });
+    window.addEventListener("mouseup", () => { dlgDrag = null; });
+  }
 
   const statusEl = popup.querySelector(".idm-popup-status");
   const pctEl = popup.querySelector(".idm-popup-percent");
@@ -535,11 +557,51 @@ function createIDMPanel(videoEl) {
   const btnClose = panel.querySelector(".idm-panel-btn.close");
   const btnHelp = panel.querySelector(".idm-panel-btn.help");
 
-  // Prevent site click/pointer hijacking
+  // Prevent site click/pointer hijacking + enable dragging the floating pill
   ["click", "mousedown", "mouseup", "pointerdown", "pointerup"].forEach((evt) => {
     panel.addEventListener(evt, (e) => {
       e.stopPropagation();
     });
+  });
+
+  let dragState = null;
+  let justDragged = false;
+  panel.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    if (e.target.closest(".idm-panel-btn") || e.target.closest(".idm-quality-menu")) return;
+    const rect = panel.getBoundingClientRect();
+    dragState = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: rect.left,
+      origTop: rect.top,
+      moved: false
+    };
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragState) return;
+    const dx = e.clientX - dragState.startX;
+    const dy = e.clientY - dragState.startY;
+    if (!dragState.moved && Math.hypot(dx, dy) > 4) {
+      dragState.moved = true;
+    }
+    if (dragState.moved) {
+      const panelW = panel.offsetWidth || 130;
+      const nx = Math.max(8, Math.min(window.innerWidth - panelW - 8, dragState.origLeft + dx));
+      const ny = Math.max(8, Math.min(window.innerHeight - 40, dragState.origTop + dy));
+      panel.style.left = `${Math.round(nx)}px`;
+      panel.style.top = `${Math.round(ny)}px`;
+      const vRect = videoEl.getBoundingClientRect();
+      panel.dataset.dragOffX = String(Math.round(nx - vRect.left));
+      panel.dataset.dragOffY = String(Math.round(ny - vRect.top));
+    }
+  });
+  window.addEventListener("mouseup", () => {
+    if (dragState && dragState.moved) {
+      justDragged = true;
+      setTimeout(() => { justDragged = false; }, 120);
+    }
+    dragState = null;
   });
 
   function populateOptions(options, title, targetUrl) {
@@ -787,10 +849,11 @@ function createIDMPanel(videoEl) {
     }
   }
 
-  // Toggle quality menu
+  // Toggle quality menu (skip if user just finished dragging)
   mainBtn.onclick = (e) => {
     e.stopPropagation();
     e.preventDefault();
+    if (justDragged) return;
     const isShowing = menu.classList.contains("show");
     if (!isShowing) {
       closeAllQualityMenus(panel);
@@ -991,9 +1054,12 @@ function positionFloatingPanels() {
     const rect = v.getBoundingClientRect();
     panel.style.display = "inline-flex";
 
-    const panelW = panel.offsetWidth || 185;
-    const top = Math.max(8, Math.min(vh - 40, rect.top + 10));
-    const left = Math.max(8, Math.min(vw - panelW - 8, rect.right - panelW - 10));
+    const panelW = panel.offsetWidth || 130;
+    const hasCustomPos = panel.dataset.dragOffX !== undefined && panel.dataset.dragOffY !== undefined;
+    const rawTop = hasCustomPos ? rect.top + parseFloat(panel.dataset.dragOffY) : rect.top + 10;
+    const rawLeft = hasCustomPos ? rect.left + parseFloat(panel.dataset.dragOffX) : rect.right - panelW - 10;
+    const top = Math.max(8, Math.min(vh - 40, rawTop));
+    const left = Math.max(8, Math.min(vw - panelW - 8, rawLeft));
 
     panel.style.top = `${Math.round(top)}px`;
     panel.style.left = `${Math.round(left)}px`;
