@@ -772,12 +772,12 @@ async def set_autostart_status(req: AutoStartReq):
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as key:
             if req.enabled:
                 if getattr(sys, "frozen", False):
-                    cmd = f'"{sys.executable}"'
+                    cmd = f'"{sys.executable}" --tray'
                 else:
                     py_exe = sys.executable
                     pyw_exe = py_exe.replace("python.exe", "pythonw.exe")
                     runner = pyw_exe if os.path.exists(pyw_exe) else py_exe
-                    cmd = f'"{runner}" "{BASE_DIR / "main.py"}"'
+                    cmd = f'"{runner}" "{BASE_DIR / "main.py"}" --tray'
                 winreg.SetValueEx(key, "PhyDownloader", 0, winreg.REG_SZ, cmd)
             else:
                 try:

@@ -180,13 +180,15 @@ def run_standalone_desktop(url: str, port: int):
     try:
         import webview
 
+        start_in_tray = ("--tray" in sys.argv or "--minimized" in sys.argv) and tray_ref.get("icon") is not None
         win = webview.create_window(
             "Phy Download Manager",
             url,
             width=1160,
             height=740,
             min_size=(900, 580),
-            background_color="#0f172a"
+            background_color="#0f172a",
+            hidden=start_in_tray
         )
         window_ref["win"] = win
         fastapi_app.state.show_window_cb = show_main_window
