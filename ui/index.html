@@ -529,6 +529,82 @@
     </div>
   </div>
 
+  <!-- Modal: Move / Rename -->
+  <div class="modal-overlay" id="modalMoveRename">
+    <div class="modal" style="width: 480px;">
+      <div class="modal-header">
+        <div class="modal-title"><span>Move / Rename File</span></div>
+        <button class="modal-close" onclick="closeModal('modalMoveRename')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="inputMoveFilename">Nama File</label>
+          <input type="text" id="inputMoveFilename" class="form-control">
+        </div>
+        <div class="form-group">
+          <label for="inputMoveDir">Folder Tujuan</label>
+          <input type="text" id="inputMoveDir" class="form-control">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('modalMoveRename')">Batal</button>
+        <button class="btn primary" id="btnSubmitMoveRename">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Refresh Download Address -->
+  <div class="modal-overlay" id="modalRefreshUrl">
+    <div class="modal" style="width: 520px;">
+      <div class="modal-header">
+        <div class="modal-title"><span>Refresh Download Address</span></div>
+        <button class="modal-close" onclick="closeModal('modalRefreshUrl')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="inputRefreshUrl">URL Unduhan Baru (untuk melanjutkan file yang link-nya kedaluwarsa)</label>
+          <input type="text" id="inputRefreshUrl" class="form-control" placeholder="https://...">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('modalRefreshUrl')">Batal</button>
+        <button class="btn primary" id="btnSubmitRefreshUrl">Perbarui URL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right-Click Context Menu -->
+  <div class="context-menu" id="rowContextMenu">
+    <div class="context-menu-item" data-action="open"><span>Open</span></div>
+    <div class="context-menu-item" data-action="open-with"><span>Open with...</span></div>
+    <div class="context-menu-item" data-action="open-folder"><span>Open folder</span></div>
+    <div class="context-menu-sep"></div>
+    <div class="context-menu-item" data-action="move-rename"><span>Move/Rename</span><span style="color:var(--text-muted);font-size:0.7rem;">Ctrl-M</span></div>
+    <div class="context-menu-item" data-action="redownload"><span>Redownload</span></div>
+    <div class="context-menu-sep"></div>
+    <div class="context-menu-item" data-action="resume"><span>Resume Download</span></div>
+    <div class="context-menu-item" data-action="stop"><span>Stop Download</span></div>
+    <div class="context-menu-sep"></div>
+    <div class="context-menu-item" data-action="refresh-url"><span>Refresh download address</span></div>
+    <div class="context-menu-sep"></div>
+    <div class="context-menu-item danger" data-action="remove"><span>Remove</span></div>
+    <div class="context-menu-sep"></div>
+    <div class="context-menu-item" data-action="move-to-queue"><span>Move to queue</span></div>
+    <div class="context-menu-item" data-action="delete-from-queue"><span>Delete from queue</span></div>
+    <div class="context-menu-sep"></div>
+    <div class="context-menu-item has-sub">
+      <span>On Double click</span>
+      <span>&rsaquo;</span>
+      <div class="context-submenu">
+        <div class="context-menu-item" data-dbl="detail"><span>Properties / Detail</span></div>
+        <div class="context-menu-item" data-dbl="open"><span>Open / Play</span></div>
+        <div class="context-menu-item" data-dbl="folder"><span>Open folder</span></div>
+      </div>
+    </div>
+    <div class="context-menu-sep"></div>
+    <div class="context-menu-item" data-action="properties"><span>Properties</span></div>
+  </div>
+
   <!-- Modal: Delete Confirmation -->
   <div class="modal-overlay" id="modalDelete">
     <div class="modal" style="width: 440px;">

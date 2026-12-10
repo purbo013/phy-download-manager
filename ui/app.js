@@ -7,6 +7,8 @@ let ws = null;
 let probeResultData = null;
 let searchQuery = "";
 let notifyOnComplete = true;
+let doubleClickAction = localStorage.getItem("phy_dblclick") || "detail";
+let contextTargetId = null;
 
 function notifyDownloadComplete(filename) {
   if (!notifyOnComplete || !("Notification" in window)) return;
@@ -302,7 +304,21 @@ function renderTable() {
     };
 
     tr.ondblclick = () => {
-      openDetailModal(d.id);
+      if (doubleClickAction === "open") {
+        actionOpenFile(d.id);
+      } else if (doubleClickAction === "folder") {
+        actionOpenFolder(d.id);
+      } else {
+        openDetailModal(d.id);
+      }
+    };
+
+    tr.oncontextmenu = (e) => {
+      e.preventDefault();
+      document.querySelectorAll("tbody tr").forEach((r) => r.classList.remove("selected"));
+      tr.classList.add("selected");
+      selectedDownloadId = d.id;
+      showRowContextMenu(e, d);
     };
 
     tr.innerHTML = getRowHTML(d, index + 1);
@@ -402,6 +418,108 @@ async function actionOpenFolder(id) {
   if (!res.ok || data.success === false) {
     alert(data.message || "Folder unduhan tidak ditemukan.");
   }
+}
+
+async function actionOpenFile(id) {
+  const item = downloads.find((d) => d.id === id);
+  if (item && (item.category === "Videos" || item.category === "Music")) {
+    openPlayerModal(item.id, item.filename);
+    return;
+  }
+  const res = await fetch(`/api/downloads/${id}/open-file`, { method: "POST" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    alert(data.message || "File tidak dapat dibuka.");
+  }
+}
+
+async function actionOpenWith(id) {
+  const res = await fetch(`/api/downloads/${id}/open-with`, { method: "POST" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    alert(data.message || "Gagal membuka dialog Open with.");
+  }
+}
+
+async function actionRedownload(id) {
+  const res = await fetch(`/api/downloads/${id}/redownload`, { method: "POST" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    alert(data.detail || data.message || "Gagal mengunduh ulang.");
+  } else {
+    loadDownloads();
+  }
+}
+
+async function actionQueueToggle(id, inQueue) {
+  const res = await fetch(`/api/downloads/${id}/queue`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ in_queue: inQueue }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    alert(data.detail || data.message || "Gagal memperbarui antrean.");
+  } else {
+    loadDownloads();
+  }
+}
+
+function openMoveRenameModal(id) {
+  const item = downloads.find((d) => d.id === id);
+  if (!item) return;
+  contextTargetId = id;
+  document.getElementById("inputMoveFilename").value = item.filename || "";
+  document.getElementById("inputMoveDir").value = item.save_directory || "";
+  openModal("modalMoveRename");
+}
+
+function openRefreshUrlModal(id) {
+  const item = downloads.find((d) => d.id === id);
+  if (!item) return;
+  contextTargetId = id;
+  document.getElementById("inputRefreshUrl").value = item.url || "";
+  openModal("modalRefreshUrl");
+}
+
+function hideRowContextMenu() {
+  const menu = document.getElementById("rowContextMenu");
+  if (menu) menu.classList.remove("open");
+}
+
+function showRowContextMenu(e, item) {
+  const menu = document.getElementById("rowContextMenu");
+  if (!menu) return;
+  contextTargetId = item.id;
+
+  const isCompleted = item.status === "completed";
+  const isDownloading = item.status === "downloading";
+  const isQueued = item.status === "queued";
+
+  const setDisabled = (action, disabled) => {
+    const el = menu.querySelector(`[data-action="${action}"]`);
+    if (el) el.classList.toggle("disabled", Boolean(disabled));
+  };
+
+  setDisabled("open", !isCompleted);
+  setDisabled("open-with", !isCompleted);
+  setDisabled("resume", isDownloading || isCompleted);
+  setDisabled("stop", !isDownloading && !isQueued);
+  setDisabled("move-to-queue", isCompleted || isDownloading || isQueued);
+  setDisabled("delete-from-queue", !isQueued);
+
+  menu.querySelectorAll("[data-dbl]").forEach((el) => {
+    const active = el.dataset.dbl === doubleClickAction;
+    el.style.fontWeight = active ? "700" : "";
+    el.style.color = active ? "var(--accent)" : "";
+  });
+
+  menu.classList.add("open");
+  const rect = menu.getBoundingClientRect();
+  const x = Math.min(e.clientX, window.innerWidth - rect.width - 8);
+  const y = Math.min(e.clientY, window.innerHeight - rect.height - 8);
+  menu.style.left = `${Math.max(4, x)}px`;
+  menu.style.top = `${Math.max(4, y)}px`;
 }
 let pendingDeleteId = null;
 
@@ -1066,6 +1184,102 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btnDeleteListOnly").onclick = () => confirmDeleteDownload(false);
   document.getElementById("btnDeleteWithFile").onclick = () => confirmDeleteDownload(true);
+
+  // Right-click Context Menu & Modals
+  const rowContextMenu = document.getElementById("rowContextMenu");
+  if (rowContextMenu) {
+    rowContextMenu.addEventListener("click", (e) => {
+      const dblEl = e.target.closest("[data-dbl]");
+      if (dblEl) {
+        doubleClickAction = dblEl.dataset.dbl;
+        localStorage.setItem("phy_dblclick", doubleClickAction);
+        hideRowContextMenu();
+        return;
+      }
+
+      const itemEl = e.target.closest("[data-action]");
+      if (!itemEl || itemEl.classList.contains("disabled")) return;
+      const action = itemEl.dataset.action;
+      const id = contextTargetId || selectedDownloadId;
+      hideRowContextMenu();
+      if (!id) return;
+
+      if (action === "open") actionOpenFile(id);
+      else if (action === "open-with") actionOpenWith(id);
+      else if (action === "open-folder") actionOpenFolder(id);
+      else if (action === "move-rename") openMoveRenameModal(id);
+      else if (action === "redownload") actionRedownload(id);
+      else if (action === "resume") actionResume(id);
+      else if (action === "stop") actionPause(id);
+      else if (action === "refresh-url") openRefreshUrlModal(id);
+      else if (action === "remove") actionDelete(id);
+      else if (action === "move-to-queue") actionQueueToggle(id, true);
+      else if (action === "delete-from-queue") actionQueueToggle(id, false);
+      else if (action === "properties") openDetailModal(id);
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#rowContextMenu")) {
+      hideRowContextMenu();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      hideRowContextMenu();
+    } else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "m") {
+      if (selectedDownloadId && !document.querySelector(".modal-overlay.open")) {
+        e.preventDefault();
+        openMoveRenameModal(selectedDownloadId);
+      }
+    }
+  });
+
+  document.getElementById("btnSubmitMoveRename").onclick = async () => {
+    const id = contextTargetId || selectedDownloadId;
+    if (!id) return;
+    const new_filename = document.getElementById("inputMoveFilename").value.trim();
+    const new_dir = document.getElementById("inputMoveDir").value.trim();
+    if (!new_filename) {
+      alert("Nama file tidak boleh kosong.");
+      return;
+    }
+    const res = await fetch(`/api/downloads/${id}/move-rename`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ new_filename, new_dir }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) {
+      alert(data.detail || data.message || "Gagal memindahkan/mengubah nama file.");
+    } else {
+      closeModal("modalMoveRename");
+      loadDownloads();
+    }
+  };
+
+  document.getElementById("btnSubmitRefreshUrl").onclick = async () => {
+    const id = contextTargetId || selectedDownloadId;
+    if (!id) return;
+    const new_url = document.getElementById("inputRefreshUrl").value.trim();
+    if (!new_url) {
+      alert("URL tidak boleh kosong.");
+      return;
+    }
+    const res = await fetch(`/api/downloads/${id}/refresh-url`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ new_url }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) {
+      alert(data.detail || data.message || "Gagal memperbarui URL.");
+    } else {
+      closeModal("modalRefreshUrl");
+      loadDownloads();
+    }
+  };
 
   // Error Log Viewer Modal
   async function loadErrorLogs() {

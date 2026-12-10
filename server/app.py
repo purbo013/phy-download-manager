@@ -161,6 +161,19 @@ class BrowserInjectReq(BaseModel):
     mode: Optional[str] = "launch_with_ext"
 
 
+class MoveRenameReq(BaseModel):
+    new_filename: Optional[str] = None
+    new_dir: Optional[str] = None
+
+
+class RefreshUrlReq(BaseModel):
+    new_url: str
+
+
+class QueueToggleReq(BaseModel):
+    in_queue: bool
+
+
 # --- API Endpoints ---
 
 @app.get("/api/downloads")
@@ -236,6 +249,108 @@ async def resume_download(download_id: str):
 @app.post("/api/downloads/{download_id}/delete")
 async def delete_download(download_id: str, delete_file: bool = False):
     await queue_mgr.delete_download(download_id, delete_file=delete_file)
+    return {"success": True}
+
+
+@app.post("/api/downloads/{download_id}/open-with")
+async def open_download_with(download_id: str):
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+    file_path = os.path.normpath(os.path.join(rec["save_directory"], rec["filename"]))
+    if not os.path.exists(file_path):
+        return {"success": False, "message": "File belum selesai atau tidak ditemukan"}
+    if os.name == "nt":
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = 1
+        subprocess.Popen(
+            ["rundll32.exe", "shell32.dll,OpenAs_RunDLL", file_path],
+            startupinfo=si,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
+        )
+        return {"success": True}
+    return {"success": False, "message": "Hanya didukung di Windows"}
+
+
+@app.post("/api/downloads/{download_id}/move-rename")
+async def move_or_rename_download(download_id: str, req: MoveRenameReq):
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+
+    old_dir = os.path.normpath(rec["save_directory"])
+    old_name = rec["filename"]
+    new_name = sanitize_filename(req.new_filename) if req.new_filename and req.new_filename.strip() else old_name
+    if req.new_filename and "." in req.new_filename and "." not in new_name:
+        ext = os.path.splitext(req.new_filename.strip())[1]
+        new_name += ext
+    elif "." not in new_name and "." in old_name:
+        new_name += os.path.splitext(old_name)[1]
+
+    new_dir = os.path.normpath(req.new_dir.strip()) if req.new_dir and req.new_dir.strip() else old_dir
+    Path(new_dir).mkdir(parents=True, exist_ok=True)
+
+    old_file = os.path.join(old_dir, old_name)
+    new_file = os.path.join(new_dir, new_name)
+    if os.path.exists(old_file) and os.path.normcase(old_file) != os.path.normcase(new_file):
+        os.replace(old_file, new_file)
+
+    await db.update_download(download_id, {
+        "filename": new_name,
+        "save_directory": new_dir,
+        "category": detect_category(new_name)
+    })
+    await broadcast_ws({"type": "item_added", "download_id": download_id})
+    return {"success": True, "filename": new_name, "save_directory": new_dir}
+
+
+@app.post("/api/downloads/{download_id}/redownload")
+async def redownload_item(download_id: str):
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+    await queue_mgr.pause_download(download_id)
+    path = os.path.join(rec["save_directory"], rec["filename"])
+    for p in (path, f"{path}.{download_id}.phydl", f"{path}.{download_id}.apexget", path + ".apexget"):
+        if os.path.exists(p):
+            try:
+                os.remove(p)
+            except Exception:
+                pass
+    await db.save_segments(download_id, [])
+    await db.update_download(download_id, {
+        "downloaded_bytes": 0,
+        "status": "queued",
+        "error_message": None,
+        "completed_at": None
+    })
+    await queue_mgr.start_download(download_id)
+    return {"success": True}
+
+
+@app.post("/api/downloads/{download_id}/refresh-url")
+async def refresh_download_url(download_id: str, req: RefreshUrlReq):
+    new_url = _validate_url(req.new_url)
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+    await db.update_download(download_id, {"url": new_url, "error_message": None})
+    if download_id in queue_mgr.active_tasks:
+        queue_mgr.active_tasks[download_id].url = new_url
+    return {"success": True}
+
+
+@app.post("/api/downloads/{download_id}/queue")
+async def toggle_download_queue(download_id: str, req: QueueToggleReq):
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+    if req.in_queue:
+        await db.update_download(download_id, {"status": "queued", "error_message": None})
+        asyncio.create_task(queue_mgr._check_queue())
+    else:
+        await queue_mgr.pause_download(download_id)
     return {"success": True}
 
 
