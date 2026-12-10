@@ -10,9 +10,23 @@ BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False
 BIN_DIR = BASE_DIR / "bin"
 if BIN_DIR.exists():
     os.environ["PATH"] = str(BIN_DIR) + os.pathsep + os.environ.get("PATH", "")
-DATA_DIR = BASE_DIR / "data"
-DATA_DIR.mkdir(exist_ok=True)
+
+def _resolve_data_dir() -> Path:
+    if getattr(sys, "frozen", False) and not (BASE_DIR / "portable.flag").exists():
+        if os.name == "nt":
+            local_app = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+            return Path(local_app) / "PhyDownloadManager" / "data"
+        return Path.home() / ".local" / "share" / "PhyDownloadManager" / "data"
+    return BASE_DIR / "data"
+
+DATA_DIR = _resolve_data_dir()
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "downloads.db"
+
+def _resolve_default_download_dir() -> Path:
+    if getattr(sys, "frozen", False) and not (BASE_DIR / "portable.flag").exists():
+        return Path.home() / "Downloads" / "PhyDownloadManager"
+    return BASE_DIR / "downloads"
 
 CATEGORIES = {
     "Compressed": [".zip", ".rar", ".7z", ".tar", ".gz", ".iso", ".bz2", ".xz"],
@@ -30,7 +44,7 @@ def detect_category(filename: str) -> str:
     return "Miscellaneous"
 
 DEFAULT_SETTINGS = {
-    "default_download_dir": str(BASE_DIR / "downloads"),
+    "default_download_dir": str(_resolve_default_download_dir()),
     "max_concurrent_downloads": "3",
     "default_segments": "8",
     "speed_limit_kbps": "0",

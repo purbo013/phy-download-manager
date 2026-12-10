@@ -1,3 +1,4 @@
+import os
 import logging
 from logging.handlers import RotatingFileHandler
 import sys
@@ -7,7 +8,14 @@ from pathlib import Path
 from typing import Optional, List
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
-LOG_DIR = BASE_DIR / "data" / "logs"
+if getattr(sys, "frozen", False) and not (BASE_DIR / "portable.flag").exists():
+    if os.name == "nt":
+        _local_app = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        LOG_DIR = Path(_local_app) / "PhyDownloadManager" / "data" / "logs"
+    else:
+        LOG_DIR = Path.home() / ".local" / "share" / "PhyDownloadManager" / "data" / "logs"
+else:
+    LOG_DIR = BASE_DIR / "data" / "logs"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 LOG_FILE = LOG_DIR / "phy_error.log"
 
