@@ -228,11 +228,24 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
         if (trayFill) trayFill.style.setProperty("width", pct + "%", "important");
         if (trayPct) trayPct.textContent = pct + "%";
 
-        if (item.speed_str && speedEl) {
-          speedEl.textContent = item.status === "paused" ? "0 KB/s" : item.speed_str;
+        if (speedEl) {
+          if (item.status === "paused") {
+            speedEl.textContent = "0 KB/s";
+          } else if (item.speed_str) {
+            speedEl.textContent = item.speed_str;
+          } else if (item.speed_bps > 0) {
+            speedEl.textContent = formatBytes(item.speed_bps) + "/s";
+          }
         }
-        if (item.eta_str && etaEl) {
-          etaEl.textContent = item.status === "paused" ? "-" : item.eta_str;
+        if (etaEl) {
+          if (item.status === "paused") {
+            etaEl.textContent = "-";
+          } else if (item.eta_str && item.eta_str !== "-") {
+            etaEl.textContent = item.eta_str;
+          } else if (item.total_bytes > 0 && item.speed_bps > 0 && item.downloaded_bytes < item.total_bytes) {
+            const sec = Math.floor((item.total_bytes - item.downloaded_bytes) / item.speed_bps);
+            etaEl.textContent = sec < 60 ? `${sec}d` : `${Math.floor(sec / 60)}m ${sec % 60}d`;
+          }
         }
 
         if (item.downloaded_bytes > 0 && sizeEl) {
@@ -366,19 +379,68 @@ function resolveVideoUrl(videoEl) {
 
 function resolveVideoTitle(videoEl) {
   const host = window.location.hostname;
-  if (videoEl && host.includes("tiktok.com")) {
-    const card = videoEl.closest('[data-e2e="recommend-list-item-container"], [data-e2e="browse-video"], article') || videoEl.parentElement?.parentElement?.parentElement;
-    if (card) {
-      const authorEl = card.querySelector('[data-e2e="video-author-uniqueid"], [data-e2e="browse-username"], a[href^="/@"]');
-      const descEl = card.querySelector('[data-e2e="video-desc"], [data-e2e="browse-video-desc"]');
-      const author = authorEl ? authorEl.textContent.trim().replace(/^@/, "") : "";
-      const desc = descEl ? descEl.textContent.trim().slice(0, 60) : "";
-      if (author || desc) {
-        return [author ? `@${author}` : "", desc].filter(Boolean).join(" - ");
+
+  if (videoEl) {
+    // 1. Check direct video attributes
+    const directLabel = videoEl.getAttribute("title") || videoEl.getAttribute("aria-label") || "";
+
+    // 2. TikTok: walk up up to 12 ancestors to find the post container with author + caption
+    if (host.includes("tiktok.com")) {
+      let el = videoEl.parentElement;
+      for (let depth = 0; el && depth < 12; depth++) {
+        const authorEl = el.querySelector(
+          '[data-e2e="video-author-uniqueid"], [data-e2e="browse-username"], [data-e2e="feed-card-author-name"], h3[data-e2e], a[href^="/@"]'
+        );
+        const descEl = el.querySelector(
+          '[data-e2e="video-desc"], [data-e2e="new-desc-span"], [data-e2e="browse-video-desc"], h1[data-e2e]'
+        );
+        const author = authorEl ? authorEl.textContent.trim().replace(/^@/, "").split("\n")[0] : "";
+        const desc = descEl ? descEl.textContent.trim().replace(/\s+/g, " ").slice(0, 70) : "";
+        if (desc || author) {
+          return [author ? `@${author}` : "", desc].filter(Boolean).join(" - ");
+        }
+        el = el.parentElement;
       }
     }
+
+    // 3. Instagram: look inside article or parent card
+    if (host.includes("instagram.com")) {
+      const card = videoEl.closest("article") || videoEl.closest("div[role='presentation']");
+      if (card) {
+        const userEl = card.querySelector("header a, a[href^='/']:not([href*='/reel/']):not([href*='/p/'])");
+        const capEl = card.querySelector("h1, ul span[dir='auto'], div > span[dir='auto']");
+        const user = userEl ? userEl.textContent.trim().split("\n")[0] : "";
+        const cap = capEl ? capEl.textContent.trim().replace(/\s+/g, " ").slice(0, 70) : "";
+        if (cap || user) {
+          return [user ? `@${user}` : "", cap].filter(Boolean).join(" - ");
+        }
+      }
+    }
+
+    // 4. YouTube / Shorts
+    if (host.includes("youtube.com")) {
+      const ytTitle = document.querySelector("ytd-reel-video-renderer[is-active] h2, ytd-watch-metadata h1, #title h1");
+      if (ytTitle && ytTitle.textContent.trim()) {
+        return ytTitle.textContent.trim().slice(0, 90);
+      }
+    }
+
+    // 5. X / Twitter
+    if (host.includes("x.com") || host.includes("twitter.com")) {
+      const tweet = videoEl.closest("article[data-testid='tweet']");
+      if (tweet) {
+        const txt = tweet.querySelector("[data-testid='tweetText']");
+        if (txt && txt.textContent.trim()) return txt.textContent.trim().replace(/\s+/g, " ").slice(0, 80);
+      }
+    }
+
+    if (directLabel.trim()) return directLabel.trim().slice(0, 80);
   }
-  return document.title || "Video";
+
+  // Fallback: og:title or cleaned document.title (strip leading "(16)" notification counts)
+  const ogTitle = document.querySelector('meta[property="og:title"]');
+  const rawTitle = (ogTitle && ogTitle.getAttribute("content")) || document.title || "Video";
+  return rawTitle.replace(/^\(\d+\)\s*/, "").trim() || "Video";
 }
 
 function isFeedWithoutPermalink(targetUrl) {
