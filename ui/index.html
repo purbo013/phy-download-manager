@@ -199,30 +199,68 @@
 
     <!-- Table Content Area -->
     <main class="content-area">
-      <div class="table-wrapper">
-        <table>
-          <thead>
-            <tr>
-              <th style="width: 52px;">#</th>
-              <th>Nama File</th>
-              <th style="width: 104px;">Ukuran</th>
-              <th style="width: 190px;">Status / Progres</th>
-              <th style="width: 106px;">Kategori</th>
-              <th style="width: 132px;">Tanggal</th>
-              <th style="width: 128px;">Aksi</th>
-            </tr>
-          </thead>
-          <tbody id="downloadTableBody">
-            <!-- Dynamically Rendered -->
-          </tbody>
-        </table>
+      <!-- Date Filter Tabs & Prev/Next Navigation -->
+      <div class="table-filter-bar">
+        <div class="date-tabs" id="dateFilterTabs">
+          <button type="button" class="date-tab" data-period="day">Hari ini</button>
+          <button type="button" class="date-tab" data-period="week">Minggu ini</button>
+          <button type="button" class="date-tab" data-period="month">Bulan ini</button>
+          <button type="button" class="date-tab" data-period="year">Tahun ini</button>
+          <button type="button" class="date-tab active" data-period="all">Semua</button>
+        </div>
+        <div class="date-nav" id="dateNavControls">
+          <button type="button" class="date-nav-btn" id="btnDatePrev" title="Hari / Periode Sebelumnya">&lsaquo;</button>
+          <span class="date-nav-label" id="dateNavLabel">Semua Waktu</span>
+          <button type="button" class="date-nav-btn" id="btnDateNext" title="Hari / Periode Berikutnya" disabled>&rsaquo;</button>
+        </div>
+      </div>
 
-        <div id="emptyState" class="empty-state" style="display: none;">
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="8" y1="12" x2="16" y2="12"></line>
-          </svg>
-          <p>Belum ada unduhan di kategori ini. Klik "Tambah URL" untuk memulai.</p>
+      <div class="table-card">
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 52px;">#</th>
+                <th>Nama File</th>
+                <th style="width: 104px;">Ukuran</th>
+                <th style="width: 190px;">Status / Progres</th>
+                <th style="width: 106px;">Kategori</th>
+                <th style="width: 132px;">Tanggal</th>
+                <th style="width: 128px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="downloadTableBody">
+              <!-- Dynamically Rendered -->
+            </tbody>
+          </table>
+
+          <div id="emptyState" class="empty-state" style="display: none;">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="8" y1="12" x2="16" y2="12"></line>
+            </svg>
+            <p>Belum ada unduhan di kategori atau periode ini.</p>
+          </div>
+        </div>
+
+        <!-- Table Footer: Totals + Pagination -->
+        <div class="table-footer">
+          <div class="table-totals">
+            <span>Total: <strong id="footerTotalCount">0</strong> file</span>
+            <span class="totals-sep">&bull;</span>
+            <span>Total Ukuran: <strong id="footerTotalSize">0 B</strong></span>
+          </div>
+          <div class="table-pagination">
+            <select id="pageSizeSelect" class="page-size-select" title="Jumlah item per halaman">
+              <option value="15" selected>15 / hal</option>
+              <option value="30">30 / hal</option>
+              <option value="50">50 / hal</option>
+              <option value="100">100 / hal</option>
+            </select>
+            <button type="button" class="page-btn" id="btnPagePrev" disabled>&lsaquo; Prev</button>
+            <span class="page-info" id="pageInfoText">Hal 1 / 1</span>
+            <button type="button" class="page-btn" id="btnPageNext" disabled>Next &rsaquo;</button>
+          </div>
         </div>
       </div>
     </main>

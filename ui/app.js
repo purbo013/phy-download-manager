@@ -9,6 +9,10 @@ let searchQuery = "";
 let notifyOnComplete = true;
 let doubleClickAction = localStorage.getItem("phy_dblclick") || "open";
 let contextTargetId = null;
+let dateFilterPeriod = "all"; // day | week | month | year | all
+let dateFilterOffset = 0; // 0 = current, -1 = previous, etc.
+let currentPage = 1;
+let pageSize = 15;
 
 function notifyDownloadComplete(filename) {
   if (!notifyOnComplete || !("Notification" in window)) return;
@@ -41,6 +45,91 @@ function formatBytes(bytes) {
   let i = Math.floor(Math.log(bytes) / Math.log(k));
   if (i === 2 && bytes >= 1000 * 1024 * 1024) i = 3;
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+}
+
+function formatBytesHTML(bytes) {
+  if (!bytes || bytes <= 0) return `<span class="size-val size-b">0 B</span>`;
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB", "TB"];
+  let i = Math.floor(Math.log(bytes) / Math.log(k));
+  if (i === 2 && bytes >= 1000 * 1024 * 1024) i = 3;
+  const unit = sizes[i] || "B";
+  const val = parseFloat((bytes / Math.pow(k, i)).toFixed(2));
+  return `<span class="size-val size-${unit.toLowerCase()}">${val} ${unit}</span>`;
+}
+
+function extractVideoResolution(d) {
+  if (!d || d.category !== "Videos") return "";
+  const fmt = String(d.format_id || "");
+  const hMatch = fmt.match(/height(?:<=|=)(\d{3,4})/i);
+  if (hMatch) {
+    const h = parseInt(hMatch[1], 10);
+    if (h >= 2160) return `${h}p • 4K`;
+    if (h >= 1440) return `${h}p • 2K`;
+    if (h >= 1080) return `${h}p • Full HD`;
+    if (h >= 720) return `${h}p • HD`;
+    return `${h}p`;
+  }
+  const combined = `${d.filename || ""} ${d.url || ""}`;
+  const urlMatch = combined.match(/(?:^|[\s_\-\[(.\/])(2160|1440|1080|720|480|360|240|144)[pP](?:[\s_\-\]).\/?]|$)/);
+  if (urlMatch) {
+    const h = parseInt(urlMatch[1], 10);
+    if (h >= 2160) return `${h}p • 4K`;
+    if (h >= 1080) return `${h}p • Full HD`;
+    if (h >= 720) return `${h}p • HD`;
+    return `${h}p`;
+  }
+  if (/4k|uhd/i.test(d.filename || "")) return "2160p • 4K";
+  if (fmt.includes("bestvideo")) return "Auto HD";
+  return "";
+}
+
+function getDateFilterRange(period, offset) {
+  const now = new Date();
+  const monthsShort = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const monthsFull = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+  if (period === "day") {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+    let label = `${String(start.getDate()).padStart(2, "0")} ${monthsShort[start.getMonth()]} ${start.getFullYear()}`;
+    if (offset === 0) label = `Hari ini (${String(start.getDate()).padStart(2, "0")} ${monthsShort[start.getMonth()]})`;
+    else if (offset === -1) label = `Kemarin (${String(start.getDate()).padStart(2, "0")} ${monthsShort[start.getMonth()]})`;
+    return { start, end, label };
+  }
+  if (period === "week") {
+    const dayOfWeek = (now.getDay() + 6) % 7; // Monday = 0
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek + offset * 7);
+    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+    const lastDay = new Date(end.getTime() - 1);
+    const label = offset === 0
+      ? "Minggu ini"
+      : `${String(start.getDate()).padStart(2, "0")} ${monthsShort[start.getMonth()]} - ${String(lastDay.getDate()).padStart(2, "0")} ${monthsShort[lastDay.getMonth()]}`;
+    return { start, end, label };
+  }
+  if (period === "month") {
+    const start = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    const end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+    const label = `${monthsFull[start.getMonth()]} ${start.getFullYear()}`;
+    return { start, end, label };
+  }
+  if (period === "year") {
+    const y = now.getFullYear() + offset;
+    const start = new Date(y, 0, 1);
+    const end = new Date(y + 1, 0, 1);
+    return { start, end, label: `Tahun ${y}` };
+  }
+  return { start: null, end: null, label: "Semua Waktu" };
+}
+
+function matchesDateRange(createdAt, start, end) {
+  if (!start || !end) return true;
+  if (!createdAt) return false;
+  const raw = String(createdAt).trim();
+  const normalized = raw.includes("T") ? raw : raw.replace(" ", "T");
+  const dt = new Date(normalized);
+  if (Number.isNaN(dt.getTime())) return false;
+  return dt >= start && dt < end;
 }
 
 function formatSpeed(bps) {
@@ -295,7 +384,16 @@ function renderTable() {
   const tbody = document.getElementById("downloadTableBody");
   tbody.innerHTML = "";
 
+  const range = getDateFilterRange(dateFilterPeriod, dateFilterOffset);
+  const dateLabelEl = document.getElementById("dateNavLabel");
+  const btnDatePrev = document.getElementById("btnDatePrev");
+  const btnDateNext = document.getElementById("btnDateNext");
+  if (dateLabelEl) dateLabelEl.textContent = range.label;
+  if (btnDatePrev) btnDatePrev.disabled = dateFilterPeriod === "all";
+  if (btnDateNext) btnDateNext.disabled = dateFilterPeriod === "all" || dateFilterOffset >= 0;
+
   const filtered = downloads.filter((d) => {
+    if (!matchesDateRange(d.created_at, range.start, range.end)) return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       const matchName = (d.filename || "").toLowerCase().includes(q);
@@ -309,6 +407,27 @@ function renderTable() {
     return d.category === currentCategory;
   });
 
+  // Update footer totals
+  const totalBytes = filtered.reduce((sum, d) => sum + (Number(d.total_bytes || d.downloaded_bytes) || 0), 0);
+  const totalCountEl = document.getElementById("footerTotalCount");
+  const totalSizeEl = document.getElementById("footerTotalSize");
+  if (totalCountEl) totalCountEl.textContent = String(filtered.length);
+  if (totalSizeEl) totalSizeEl.innerHTML = formatBytesHTML(totalBytes);
+
+  // Pagination calculation
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  if (currentPage > totalPages) currentPage = totalPages;
+  if (currentPage < 1) currentPage = 1;
+  const startIdx = (currentPage - 1) * pageSize;
+  const pageItems = filtered.slice(startIdx, startIdx + pageSize);
+
+  const pageInfoEl = document.getElementById("pageInfoText");
+  const btnPagePrev = document.getElementById("btnPagePrev");
+  const btnPageNext = document.getElementById("btnPageNext");
+  if (pageInfoEl) pageInfoEl.textContent = `Hal ${currentPage} / ${totalPages}`;
+  if (btnPagePrev) btnPagePrev.disabled = currentPage <= 1;
+  if (btnPageNext) btnPageNext.disabled = currentPage >= totalPages;
+
   const emptyState = document.getElementById("emptyState");
   if (filtered.length === 0) {
     emptyState.style.display = "flex";
@@ -316,7 +435,7 @@ function renderTable() {
     emptyState.style.display = "none";
   }
 
-  filtered.forEach((d, index) => {
+  pageItems.forEach((d, index) => {
     const tr = document.createElement("tr");
     tr.id = `row-${d.id}`;
     if (selectedDownloadId === d.id) tr.classList.add("selected");
@@ -346,7 +465,7 @@ function renderTable() {
       showRowContextMenu(e, d);
     };
 
-    tr.innerHTML = getRowHTML(d, index + 1);
+    tr.innerHTML = getRowHTML(d, startIdx + index + 1);
     tbody.appendChild(tr);
   });
 }
@@ -427,15 +546,20 @@ function getRowHTML(d, rowNum) {
   const safeFilename = escapeHtml(d.filename);
   const safeError = escapeHtml(d.error_message || "");
 
+  const videoRes = extractVideoResolution(d);
+
   return `
     <td>${rowNum}</td>
     <td>
       <div class="file-name-cell" title="${safeFilename}">
         ${getCategoryIconHTML(d.category, d.filename)}
-        <span>${safeFilename}</span>
+        <div class="file-title-wrap">
+          <span class="file-title-text">${safeFilename}</span>
+          ${videoRes ? `<span class="file-res-tag">${escapeHtml(videoRes)}</span>` : ""}
+        </div>
       </div>
     </td>
-    <td>${formatBytes(d.total_bytes || d.downloaded_bytes)}</td>
+    <td>${formatBytesHTML(d.total_bytes || d.downloaded_bytes)}</td>
     <td>
       <div class="progress-container">
         ${d.status === "downloading" ? `<div class="progress-meta"><span>${escapeHtml(speedText)}</span><span>Sisa: ${escapeHtml(etaText)}</span></div>` : ""}
@@ -768,6 +892,7 @@ document.addEventListener("DOMContentLoaded", () => {
       document.querySelectorAll(".sidebar-menu .menu-item").forEach((i) => i.classList.remove("active"));
       item.classList.add("active");
       currentCategory = item.dataset.category;
+      currentPage = 1;
       renderTable();
     });
   });
@@ -783,6 +908,48 @@ document.addEventListener("DOMContentLoaded", () => {
   // Search box
   document.getElementById("searchDownloads").addEventListener("input", (e) => {
     searchQuery = e.target.value.trim();
+    currentPage = 1;
+    renderTable();
+  });
+
+  // Date filter tabs & Prev/Next navigation
+  document.querySelectorAll("#dateFilterTabs .date-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll("#dateFilterTabs .date-tab").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      dateFilterPeriod = tab.dataset.period || "all";
+      dateFilterOffset = 0;
+      currentPage = 1;
+      renderTable();
+    });
+  });
+  document.getElementById("btnDatePrev").onclick = () => {
+    if (dateFilterPeriod === "all") return;
+    dateFilterOffset -= 1;
+    currentPage = 1;
+    renderTable();
+  };
+  document.getElementById("btnDateNext").onclick = () => {
+    if (dateFilterPeriod === "all" || dateFilterOffset >= 0) return;
+    dateFilterOffset += 1;
+    currentPage = 1;
+    renderTable();
+  };
+
+  // Pagination controls
+  document.getElementById("btnPagePrev").onclick = () => {
+    if (currentPage > 1) {
+      currentPage -= 1;
+      renderTable();
+    }
+  };
+  document.getElementById("btnPageNext").onclick = () => {
+    currentPage += 1;
+    renderTable();
+  };
+  document.getElementById("pageSizeSelect").addEventListener("change", (e) => {
+    pageSize = parseInt(e.target.value, 10) || 15;
+    currentPage = 1;
     renderTable();
   });
 

@@ -358,20 +358,190 @@ body {
   flex: 1;
   display: flex;
   flex-direction: column;
+  gap: 10px;
   background: #0b1120;
-  padding: 14px 16px;
+  padding: 12px 16px 14px 16px;
   overflow: hidden;
 }
 
-/* --- Table Container --- */
-.table-wrapper {
+/* --- Date Filter Bar --- */
+.table-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.date-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  padding: 3px;
+  border-radius: 10px;
+}
+
+.date-tab {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 5px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.date-tab:hover {
+  color: var(--text-main);
+  background: rgba(51, 65, 85, 0.4);
+}
+
+.date-tab.active {
+  background: rgba(59, 130, 246, 0.22);
+  color: #60a5fa;
+  font-weight: 600;
+}
+
+.date-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  padding: 3px 6px;
+  border-radius: 10px;
+}
+
+.date-nav-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: none;
+  background: rgba(51, 65, 85, 0.45);
+  color: var(--text-main);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.14s ease;
+}
+
+.date-nav-btn:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.28);
+  color: #93c5fd;
+}
+
+.date-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.date-nav-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  min-width: 112px;
+  text-align: center;
+}
+
+/* --- Table Card & Footer --- */
+.table-card {
   flex: 1;
+  display: flex;
+  flex-direction: column;
   background: #0f172a;
   border: 1px solid rgba(148, 163, 184, 0.14);
   border-radius: 14px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  min-height: 0;
+}
+
+.table-wrapper {
+  flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
+}
+
+.table-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 16px;
+  background: #141e30;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.table-totals {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.table-totals strong {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.totals-sep {
+  opacity: 0.45;
+}
+
+.table-pagination {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-size-select {
+  background: #0f172a;
+  color: var(--text-main);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 0.73rem;
+  outline: none;
+  cursor: pointer;
+}
+
+.page-btn {
+  background: rgba(51, 65, 85, 0.45);
+  color: var(--text-main);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.73rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.page-btn:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.25);
+  border-color: rgba(59, 130, 246, 0.45);
+}
+
+.page-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.page-info {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  min-width: 68px;
+  text-align: center;
 }
 
 table {
@@ -452,6 +622,46 @@ tbody tr.selected {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.file-title-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  gap: 2px;
+}
+
+.file-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text-main);
+}
+
+.file-res-tag {
+  display: inline-block;
+  width: fit-content;
+  font-size: 0.63rem;
+  font-weight: 600;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  padding: 0 6px;
+  border-radius: 4px;
+  line-height: 1.45;
+}
+
+/* Distinct Unit Colors for File Size */
+.size-val {
+  font-weight: 600;
+  font-size: 0.78rem;
+}
+.size-b { color: #94a3b8; }
+.size-kb { color: #38bdf8; }
+.size-mb { color: #34d399; }
+.size-gb { color: #fbbf24; }
+.size-tb { color: #f472b6; }
 
 .file-icon-badge {
   width: 32px;
