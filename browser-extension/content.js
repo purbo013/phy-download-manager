@@ -375,6 +375,76 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
 const videoPanels = new Map(); // videoEl -> panelEl
 const dismissedVideos = new WeakSet();
 
+function isInstagramPermalinkPath(pathname) {
+  return /\/(p|reel|reels|tv)\/[^/?#]+/.test(pathname) || /\/stories\/[^/?#]+\/\d+/.test(pathname);
+}
+
+function normalizeInstagramUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.hostname.includes("instagram.com")) {
+      u.pathname = u.pathname.replace(/^\/reels\/([^/?#]+)/, "/reel/$1");
+      return u.origin + u.pathname;
+    }
+  } catch (e) {}
+  return rawUrl;
+}
+
+function parseInstagramCdnItem(item) {
+  try {
+    const u = new URL(item.url);
+    const isIgCdn = u.hostname.includes("cdninstagram.com") || u.hostname.includes("fbcdn.net");
+    if (!isIgCdn) return null;
+
+    // Strip DASH byte-range query params so chunks collapse into one clean full-track URL
+    u.searchParams.delete("bytestart");
+    u.searchParams.delete("byteend");
+    const cleanUrl = u.toString();
+    const dedupKey = u.origin + u.pathname;
+
+    let res = item.resolution || "";
+    let isAudio = false;
+    let isProgressive = false;
+    let isDash = false;
+    let codec = "";
+
+    const efg = u.searchParams.get("efg");
+    if (efg) {
+      try {
+        const decoded = JSON.parse(atob(efg.replace(/-/g, "+").replace(/_/g, "/")));
+        const tag = String(decoded.vencode_tag || "");
+        const tagLower = tag.toLowerCase();
+        if (tagLower.includes("audio") || tagLower.includes("heaac") || tagLower.includes("_aac")) {
+          isAudio = true;
+        }
+        if (tagLower.includes("dash")) isDash = true;
+        if (tagLower.includes("progressive") && !isDash) isProgressive = true;
+
+        const resMatch = tag.match(/(?:_|^|\.)(2160|1440|1080|720|540|480|360|240)[pP]?(?:_|$|\.)/);
+        if (resMatch && !isAudio) {
+          res = `${resMatch[1]}p`;
+        }
+        if (tagLower.includes("av1")) codec = "AV1";
+        else if (tagLower.includes("vp9")) codec = "VP9";
+        else if (tagLower.includes("h264") || tagLower.includes("avc")) codec = "H.264";
+      } catch (e) {}
+    }
+
+    return {
+      ...item,
+      url: cleanUrl,
+      dedupKey,
+      resolution: res,
+      isAudio,
+      isProgressive,
+      isDash,
+      codec
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
 function resolveVideoUrl(videoEl) {
   const href = window.location.href;
   const host = window.location.hostname;
@@ -390,13 +460,22 @@ function resolveVideoUrl(videoEl) {
     }
   }
 
-  // On Instagram feed/profile, find the specific post/reel permalink around THIS video only
-  if (host.includes("instagram.com") && !/\/(p|reel|reels|tv)\//.test(window.location.pathname)) {
+  // On Instagram feed/reels/profile, find the specific post/reel permalink around THIS video only
+  if (host.includes("instagram.com")) {
+    if (isInstagramPermalinkPath(window.location.pathname)) {
+      return normalizeInstagramUrl(href);
+    }
     let el = videoEl.closest("article") || videoEl.closest("div[role='presentation']") || videoEl.parentElement;
-    for (let depth = 0; el && depth < 6; depth++) {
+    for (let depth = 0; el && depth < 16; depth++) {
       if (el === document.body || el === document.documentElement || el.querySelectorAll("video").length > 1) break;
-      const link = el.querySelector('a[href*="/reel/"], a[href*="/p/"], a[href*="/tv/"]');
-      if (link && link.href) return link.href;
+      const links = el.querySelectorAll('a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"], a[href*="/tv/"], a[href*="/stories/"]');
+      for (const link of links) {
+        try {
+          if (link.href && isInstagramPermalinkPath(new URL(link.href).pathname)) {
+            return normalizeInstagramUrl(link.href);
+          }
+        } catch (e) {}
+      }
       el = el.parentElement;
     }
   }
@@ -472,10 +551,13 @@ function resolveVideoTitle(videoEl) {
     if (host.includes("instagram.com")) {
       const card = videoEl.closest("article") || videoEl.closest("div[role='presentation']");
       if (card) {
-        const userEl = card.querySelector("header a, a[href^='/']:not([href*='/reel/']):not([href*='/p/'])");
+        const userEl = card.querySelector("header a, a[href^='/']:not([href*='/reel/']):not([href*='/reels/']):not([href*='/p/']):not([href*='/tv/'])");
         const capEl = card.querySelector("h1, ul span[dir='auto'], div > span[dir='auto']");
-        const user = userEl ? userEl.textContent.trim().split("\n")[0] : "";
-        const cap = capEl ? capEl.textContent.trim().replace(/\s+/g, " ").slice(0, 70) : "";
+        const user = userEl ? userEl.textContent.trim().split("\n")[0].replace(/^@/, "") : "";
+        let cap = capEl ? capEl.textContent.trim().replace(/\s+/g, " ").slice(0, 70) : "";
+        if (user && cap && cap.replace(/^@/, "").toLowerCase() === user.toLowerCase()) {
+          cap = "";
+        }
         if (cap || user) {
           return [user ? `@${user}` : "", cap].filter(Boolean).join(" - ");
         }
@@ -512,7 +594,7 @@ function isFeedWithoutPermalink(targetUrl) {
   try {
     const u = new URL(targetUrl);
     if (u.hostname.includes("tiktok.com") && !u.pathname.includes("/video/")) return true;
-    if (u.hostname.includes("instagram.com") && !/\/(p|reel|reels|tv)\//.test(u.pathname)) return true;
+    if (u.hostname.includes("instagram.com") && !isInstagramPermalinkPath(u.pathname)) return true;
   } catch (e) {}
   return false;
 }
@@ -762,6 +844,104 @@ function createIDMPanel(videoEl) {
       }
 
       if (combined.length > 0) {
+        // Instagram-specific deduplication & metadata cleanup so DASH byte-range chunks
+        // don't flood the menu with unlabeled "Video #1..#6 (Direct MP4)" entries
+        if (window.location.hostname.includes("instagram.com")) {
+          const igDedup = new Map();
+          for (const item of combined) {
+            const parsed = parseInstagramCdnItem(item);
+            if (!parsed) continue;
+            if (!igDedup.has(parsed.dedupKey)) {
+              igDedup.set(parsed.dedupKey, parsed);
+            }
+          }
+          const igItems = Array.from(igDedup.values());
+          if (igItems.length > 0) {
+            const videoItems = igItems.filter(x => !x.isAudio);
+            const audioItems = igItems.filter(x => x.isAudio);
+
+            // Sort progressive (muxed) first, then highest resolution
+            const resNum = (r) => parseInt(String(r || "").replace(/\D/g, ""), 10) || 0;
+            videoItems.sort((a, b) => {
+              if (a.isProgressive !== b.isProgressive) return a.isProgressive ? -1 : 1;
+              return resNum(b.resolution) - resNum(a.resolution);
+            });
+
+            // Keep at most 1 entry per distinct resolution (or top 3 if resolution unknown)
+            const pickedVideos = [];
+            const seenRes = new Set();
+            let unknownCount = 0;
+            for (const v of videoItems) {
+              if (v.resolution) {
+                const key = `${v.isProgressive ? "P" : "D"}:${v.resolution}`;
+                if (seenRes.has(key)) continue;
+                seenRes.add(key);
+                pickedVideos.push(v);
+              } else if (unknownCount < 2) {
+                unknownCount++;
+                pickedVideos.push(v);
+              }
+              if (pickedVideos.length >= 4) break;
+            }
+
+            const igOpts = [];
+            const bestTitle = resolveVideoTitle(videoEl) || (igItems[0] && igItems[0].title) || "Instagram Video";
+            const targetPermalink = resolveVideoUrl(videoEl);
+            if (isInstagramPermalinkPath(new URL(targetPermalink).pathname)) {
+              igOpts.push({
+                label: "Kualitas Terbaik + Audio (yt-dlp)",
+                height: "Auto",
+                format_id: "bestvideo+bestaudio/b/best",
+                stream_url: targetPermalink,
+                referer: window.location.href,
+                ext: "mp4",
+                type: "video"
+              });
+            }
+
+            pickedVideos.forEach((v, idx) => {
+              const resLabel = v.resolution || `Stream #${idx + 1}`;
+              const tagParts = [v.codec, v.isDash && !v.isProgressive ? "Video Track" : "MP4"].filter(Boolean).join(" • ");
+              igOpts.push({
+                label: `${resLabel} (${tagParts})`,
+                height: v.resolution || "MP4",
+                format_id: "direct",
+                direct_url: v.url,
+                referer: v.referer || window.location.href,
+                ext: "mp4",
+                type: "video"
+              });
+              if (idx === 0) {
+                igOpts.push({
+                  label: "Browser Bridge (Anti-403)",
+                  height: "BRIDGE",
+                  format_id: "bridge",
+                  bridge_url: v.url,
+                  ext: "mp4",
+                  type: "video"
+                });
+              }
+            });
+
+            if (audioItems.length > 0) {
+              igOpts.push({
+                label: "Audio Track (M4A/MP4)",
+                height: "AUDIO",
+                format_id: "direct",
+                direct_url: audioItems[0].url,
+                referer: audioItems[0].referer || window.location.href,
+                ext: "mp4",
+                type: "audio"
+              });
+            }
+
+            if (igOpts.length > 0) {
+              populateOptions(igOpts, bestTitle, targetPermalink);
+              return;
+            }
+          }
+        }
+
         // If we have a sniffed .m3u8 master playlist and page probe failed, probe the .m3u8 directly for all resolutions
         const hlsItem = combined.find(m => m.kind && m.kind.includes("HLS") && m.url && !cachedProbeResults[m.url] && !m._probedHls);
         if (hlsItem && !isFeedPage) {
@@ -1014,14 +1194,17 @@ function scanDomForMedia() {
   });
 
   // 5. Inline scripts containing .m3u8 / .mpd / .mp4 URLs
-  document.querySelectorAll("script:not([src])").forEach(sc => {
-    const txt = sc.textContent || "";
-    if (txt.length > 200000 || (!txt.includes(".m3u8") && !txt.includes(".mpd") && !txt.includes(".mp4"))) return;
-    const matches = txt.matchAll(/https?:\\?\/\\?\/[^\s"'<>\\)]+\.(?:m3u8|mpd|mp4)(?:\?[^\s"'<>\\)]*)?/gi);
-    for (const m of matches) {
-      addUrl(m[0].replace(/\\\//g, "/"));
-    }
-  });
+  // Skip on Instagram because Relay JSON embeds dozens of DASH/other-feed .mp4 URLs
+  if (!window.location.hostname.includes("instagram.com")) {
+    document.querySelectorAll("script:not([src])").forEach(sc => {
+      const txt = sc.textContent || "";
+      if (txt.length > 200000 || (!txt.includes(".m3u8") && !txt.includes(".mpd") && !txt.includes(".mp4"))) return;
+      const matches = txt.matchAll(/https?:\\?\/\\?\/[^\s"'<>\\)]+\.(?:m3u8|mpd|mp4)(?:\?[^\s"'<>\\)]*)?/gi);
+      for (const m of matches) {
+        addUrl(m[0].replace(/\\\//g, "/"));
+      }
+    });
+  }
 
   const newItems = discovered.filter(item => !registeredDomUrls.has(item.url));
   if (newItems.length > 0) {
