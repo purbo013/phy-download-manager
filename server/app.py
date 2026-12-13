@@ -28,6 +28,13 @@ DEFAULT_DOWNLOAD_DIR = DEFAULT_SETTINGS["default_download_dir"]
 from core.queue_manager import QueueManager
 from core.grabber import sanitize_filename, is_audio_format
 from core.updater import Updater
+from core.deps import (
+    ensure_and_autoupdate_on_startup,
+    ensure_ffmpeg,
+    get_deps_status,
+    update_ytdlp,
+    update_ffmpeg,
+)
 from core.browser_integrator import detect_browsers, inject_extension_to_browser, ensure_extension_dir
 from core.logger import log_error, read_recent_logs, clear_logs, LOG_FILE
 
@@ -74,6 +81,7 @@ queue_mgr = QueueManager(broadcast_cb=broadcast_ws)
 async def startup_event():
     await db.init_db()
     await queue_mgr.initialize()
+    asyncio.create_task(ensure_and_autoupdate_on_startup())
 
 
 @app.websocket("/ws")
@@ -618,8 +626,9 @@ async def bridge_complete(download_id: str):
     temp_path = os.path.join(rec["save_directory"], f"{rec['filename']}.{download_id}.phydl")
     if os.path.exists(hls_temp):
         # Remux HLS TS stream to clean MP4 using ffmpeg
+        ffmpeg_bin = await ensure_ffmpeg() or "ffmpeg"
         proc = await asyncio.create_subprocess_exec(
-            "ffmpeg", "-y", "-i", hls_temp, "-c", "copy", "-movflags", "+faststart", target_path,
+            ffmpeg_bin, "-y", "-i", hls_temp, "-c", "copy", "-movflags", "+faststart", target_path,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
@@ -933,6 +942,24 @@ async def check_updates():
 @app.post("/api/updater/apply")
 async def apply_update():
     return await Updater.apply_update()
+
+
+@app.get("/api/deps/status")
+async def deps_status():
+    return await get_deps_status()
+
+
+@app.post("/api/deps/update")
+async def deps_update():
+    yt_res = await update_ytdlp(force=True)
+    ff_res = await update_ffmpeg(force=True)
+    status = await get_deps_status()
+    return {
+        "success": True,
+        "ytdlp": yt_res,
+        "ffmpeg": ff_res,
+        "status": status,
+    }
 
 
 # Serve UI

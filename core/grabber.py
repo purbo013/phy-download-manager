@@ -12,6 +12,7 @@ _NO_WINDOW_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.nam
 from typing import Dict, Any, List, Optional, Callable, Set
 from pathlib import Path
 from .database import db
+from .deps import ensure_ytdlp, ensure_ffmpeg, find_binary
 from .logger import log_error
 
 
@@ -34,8 +35,11 @@ def is_audio_format(format_id: str, filename: str = "") -> bool:
     return fmt.startswith("bestaudio") or fmt == "audio" or "audio" in fmt
 
 
-def _build_ytdlp_base_cmd() -> List[str]:
-    cmd = ["yt-dlp"]
+def _build_ytdlp_base_cmd(ytdlp_path: Optional[str] = None, ffmpeg_path: Optional[str] = None) -> List[str]:
+    cmd = [ytdlp_path or find_binary("yt-dlp") or "yt-dlp"]
+    ff = ffmpeg_path or find_binary("ffmpeg")
+    if ff:
+        cmd.extend(["--ffmpeg-location", ff])
     if shutil.which("node"):
         cmd.extend(["--js-runtimes", "node"])
     return cmd
@@ -74,11 +78,13 @@ class MediaGrabber:
 
     async def get_media_info(self, url: str, cookies_txt: str = "", user_agent: str = "", referer: str = "") -> Dict[str, Any]:
         """Uses yt-dlp to extract video metadata and available qualities."""
-        if not shutil.which("yt-dlp"):
-            return {"success": False, "error": "yt-dlp tidak ditemukan di PATH sistem."}
+        try:
+            ytdlp_path = await ensure_ytdlp()
+        except Exception as e:
+            return {"success": False, "error": str(e)}
 
         cookie_file = _write_temp_cookies(cookies_txt)
-        cmd = _build_ytdlp_base_cmd() + [
+        cmd = _build_ytdlp_base_cmd(ytdlp_path=ytdlp_path) + [
             "--dump-single-json",
             "--no-warnings",
             "--no-playlist",
@@ -237,11 +243,13 @@ class MediaGrabber:
 
     async def get_playlist_info(self, url: str, cookies_txt: str = "", user_agent: str = "", referer: str = "") -> Dict[str, Any]:
         """Extracts playlist entries via yt-dlp --flat-playlist."""
-        if not shutil.which("yt-dlp"):
-            return {"success": False, "error": "yt-dlp tidak ditemukan di PATH sistem."}
+        try:
+            ytdlp_path = await ensure_ytdlp()
+        except Exception as e:
+            return {"success": False, "error": str(e)}
 
         cookie_file = _write_temp_cookies(cookies_txt)
-        cmd = _build_ytdlp_base_cmd() + [
+        cmd = _build_ytdlp_base_cmd(ytdlp_path=ytdlp_path) + [
             "--flat-playlist",
             "--dump-single-json",
             "--no-warnings",
@@ -335,8 +343,11 @@ class MediaGrabber:
         """Downloads stream via yt-dlp + ffmpeg with sanitization and real-time progress."""
         self.paused_ids.discard(download_id)
 
-        if not shutil.which("yt-dlp"):
-            err_msg = "yt-dlp tidak ditemukan di PATH sistem."
+        try:
+            ytdlp_path = await ensure_ytdlp()
+            ffmpeg_path = await ensure_ffmpeg()
+        except Exception as e:
+            err_msg = str(e)
             await db.update_download(download_id, {"status": "error", "error_message": err_msg})
             if self.event_cb:
                 await self.event_cb({"type": "error", "download_id": download_id, "error": err_msg})
@@ -355,7 +366,7 @@ class MediaGrabber:
         effective_cookies = cookies_txt or self.stream_cookies.get(download_id, "")
         cookie_file = _write_temp_cookies(effective_cookies)
 
-        cmd = _build_ytdlp_base_cmd() + [
+        cmd = _build_ytdlp_base_cmd(ytdlp_path=ytdlp_path, ffmpeg_path=ffmpeg_path) + [
             "--newline",
             "--progress",
             "--continue",

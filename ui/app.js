@@ -1800,7 +1800,36 @@ document.addEventListener("DOMContentLoaded", () => {
     };
   }
 
+  async function checkDepsStatus() {
+    const ytEl = document.getElementById("depYtdlpStatus");
+    const ffEl = document.getElementById("depFfmpegStatus");
+    if (!ytEl || !ffEl) return;
+    try {
+      const res = await fetch("/api/deps/status");
+      const data = await res.json();
+      if (data.ytdlp?.busy) {
+        ytEl.innerHTML = `<span style="color: #60a5fa;">Sedang mengunduh / memperbarui...</span>`;
+      } else if (data.ytdlp?.installed) {
+        ytEl.innerHTML = `<span style="color: var(--success); font-weight: 600;">Terpasang</span> (${data.ytdlp.version || "aktif"})`;
+      } else {
+        ytEl.innerHTML = `<span style="color: #f59e0b;">Belum terpasang (akan diunduh otomatis)</span>`;
+      }
+
+      if (data.ffmpeg?.busy) {
+        ffEl.innerHTML = `<span style="color: #60a5fa;">Sedang mengunduh / memperbarui...</span>`;
+      } else if (data.ffmpeg?.installed) {
+        ffEl.innerHTML = `<span style="color: var(--success); font-weight: 600;">Terpasang</span> (${data.ffmpeg.version || "aktif"})`;
+      } else {
+        ffEl.innerHTML = `<span style="color: #f59e0b;">Belum terpasang (akan diunduh otomatis)</span>`;
+      }
+    } catch (e) {
+      ytEl.textContent = "Gagal memeriksa status";
+      ffEl.textContent = "Gagal memeriksa status";
+    }
+  }
+
   async function checkUpdateStatus() {
+    checkDepsStatus();
     const statusText = document.getElementById("updateStatusText");
     statusText.textContent = "Sedang memeriksa pembaruan server...";
     try {
@@ -1838,4 +1867,23 @@ document.addEventListener("DOMContentLoaded", () => {
       btn.disabled = false;
     }
   };
+
+  const btnUpdateDeps = document.getElementById("btnUpdateDepsNow");
+  if (btnUpdateDeps) {
+    btnUpdateDeps.onclick = async () => {
+      btnUpdateDeps.textContent = "Memperbarui...";
+      btnUpdateDeps.disabled = true;
+      try {
+        const res = await fetch("/api/deps/update", { method: "POST" });
+        const data = await res.json();
+        await checkDepsStatus();
+        alert(`yt-dlp: ${data.ytdlp?.message || "-"}\nFFmpeg: ${data.ffmpeg?.message || "-"}`);
+      } catch (e) {
+        alert("Gagal memperbarui komponen: " + e.message);
+      } finally {
+        btnUpdateDeps.textContent = "Perbarui yt-dlp & FFmpeg";
+        btnUpdateDeps.disabled = false;
+      }
+    };
+  }
 });

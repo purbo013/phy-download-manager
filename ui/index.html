@@ -772,6 +772,18 @@
                 <button type="button" class="btn primary" id="btnApplyUpdateNow" style="display: none; background: var(--success); border-color: var(--success);">Perbarui Sekarang</button>
               </div>
             </div>
+
+            <div class="settings-section-title" style="margin-top: 18px;">KOMPONEN MEDIA (AUTO-DOWNLOAD &amp; AUTO-UPDATE)</div>
+            <div class="settings-card" style="padding: 16px;">
+              <div style="font-size: 0.84rem; line-height: 1.7; margin-bottom: 12px;">
+                <div><strong>yt-dlp:</strong> <span id="depYtdlpStatus" style="color: var(--text-muted);">Memeriksa...</span></div>
+                <div><strong>FFmpeg:</strong> <span id="depFfmpegStatus" style="color: var(--text-muted);">Memeriksa...</span></div>
+                <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 6px;">Komponen diunduh otomatis ke folder portabel <code>bin/</code> saat dibutuhkan dan diperbarui berkala.</div>
+              </div>
+              <div style="display: flex; gap: 8px;">
+                <button type="button" class="btn" id="btnUpdateDepsNow">Perbarui yt-dlp &amp; FFmpeg</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
