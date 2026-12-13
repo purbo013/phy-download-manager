@@ -953,19 +953,43 @@ document.addEventListener("DOMContentLoaded", () => {
     renderTable();
   });
 
-  // Drag & Drop URL onto table area
-  const contentArea = document.querySelector(".content-area");
-  if (contentArea) {
-    contentArea.addEventListener("dragover", (e) => { e.preventDefault(); });
-    contentArea.addEventListener("drop", (e) => {
-      e.preventDefault();
-      const dropped = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain") || "").trim();
-      if (/^https?:\/\//i.test(dropped)) {
-        document.getElementById("inputUrl").value = dropped;
-        openModal("modalAdd");
-      }
-    });
-  }
+  // Drag & Drop URL anywhere in app window
+  const extractDroppedUrl = (dt) => {
+    if (!dt) return "";
+    const uriList = dt.getData("text/uri-list") || "";
+    const firstUri = uriList
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line && !line.startsWith("#"));
+    if (firstUri && /^https?:\/\//i.test(firstUri)) return firstUri;
+
+    const plain = (dt.getData("text/plain") || "").trim();
+    const urlMatch = plain.match(/https?:\/\/[^\s"'<>]+/i);
+    if (urlMatch) return urlMatch[0];
+
+    const html = dt.getData("text/html") || "";
+    const hrefMatch = html.match(/href\s*=\s*["'](https?:\/\/[^"']+)["']/i);
+    if (hrefMatch) return hrefMatch[1];
+
+    return "";
+  };
+
+  document.addEventListener("dragenter", (e) => {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  });
+  document.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  });
+  document.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const dropped = extractDroppedUrl(e.dataTransfer);
+    if (dropped) {
+      document.getElementById("inputUrl").value = dropped;
+      openModal("modalAdd");
+    }
+  });
 
   // Top Toolbar Buttons
   document.getElementById("btnOpenAddModal").onclick = async () => {

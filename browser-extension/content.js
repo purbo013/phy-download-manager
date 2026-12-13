@@ -665,6 +665,14 @@ function createIDMPanel(videoEl) {
 
   let dragState = null;
   let justDragged = false;
+  const finishDrag = () => {
+    if (!dragState) return;
+    if (dragState.moved) {
+      justDragged = true;
+      setTimeout(() => { justDragged = false; }, 120);
+    }
+    dragState = null;
+  };
   dragHandle.addEventListener("mousedown", (e) => {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -678,8 +686,13 @@ function createIDMPanel(videoEl) {
       moved: false
     };
   });
+  dragHandle.addEventListener("mouseup", finishDrag);
   window.addEventListener("mousemove", (e) => {
     if (!dragState) return;
+    if (e.buttons === 0) {
+      finishDrag();
+      return;
+    }
     const dx = e.clientX - dragState.startX;
     const dy = e.clientY - dragState.startY;
     if (!dragState.moved && Math.hypot(dx, dy) > 4) {
@@ -695,14 +708,10 @@ function createIDMPanel(videoEl) {
       panel.dataset.dragOffX = String(Math.round(nx - vRect.left));
       panel.dataset.dragOffY = String(Math.round(ny - vRect.top));
     }
-  });
-  window.addEventListener("mouseup", () => {
-    if (dragState && dragState.moved) {
-      justDragged = true;
-      setTimeout(() => { justDragged = false; }, 120);
-    }
-    dragState = null;
-  });
+  }, true);
+  window.addEventListener("mouseup", finishDrag, true);
+  window.addEventListener("pointerup", finishDrag, true);
+  window.addEventListener("blur", finishDrag);
 
   function populateOptions(options, title, targetUrl) {
     if (qualityFilename) {
