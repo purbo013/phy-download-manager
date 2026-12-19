@@ -907,11 +907,24 @@ function createIDMPanel(videoEl) {
     return results;
   }
 
+  function isSegmentOrInitUrl(u) {
+    const clean = String(u || "").toLowerCase().split("?")[0];
+    const file = clean.split("/").pop() || "";
+    return (
+      file.startsWith("init-") ||
+      file === "init.mp4" ||
+      file.startsWith("seg-") ||
+      file.startsWith("segment-") ||
+      file.startsWith("chunk-") ||
+      file.startsWith("frag-")
+    );
+  }
+
   function getDirectVideoUrls() {
     const found = [];
     const seen = new Set();
     const add = (u, kind) => {
-      if (u && /^https?:\/\//i.test(u) && !seen.has(u)) {
+      if (u && /^https?:\/\//i.test(u) && !isSegmentOrInitUrl(u) && !seen.has(u)) {
         seen.add(u);
         found.push({ url: u, kind });
       }
@@ -968,7 +981,7 @@ function createIDMPanel(videoEl) {
           return match ? { ...match, title: item.title || match.title } : item;
         });
         for (const item of [...pageDefs, ...enrichedOwn, ...localMedia, ...tabMedia]) {
-          if (item.url && !seen.has(item.url)) {
+          if (item.url && !isSegmentOrInitUrl(item.url) && !seen.has(item.url)) {
             seen.add(item.url);
             combined.push(item);
           }

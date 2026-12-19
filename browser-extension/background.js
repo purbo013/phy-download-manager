@@ -21,8 +21,19 @@ function isSniffableMediaUrl(url, contentType = "", contentDisposition = "", has
   const ct = (contentType || "").toLowerCase();
   const dispName = getFilenameFromDisposition(contentDisposition).toLowerCase();
 
-  // Skip segments, keys, subtitles, images, and static web assets
+  // Skip segments, init chunks, keys, subtitles, images, and static web assets
   if (SKIP_EXTS.some(ext => lower.endsWith(ext))) return false;
+  const filenamePart = lower.split("/").pop() || "";
+  if (
+    filenamePart.startsWith("init-") ||
+    filenamePart === "init.mp4" ||
+    filenamePart.startsWith("seg-") ||
+    filenamePart.startsWith("segment-") ||
+    filenamePart.startsWith("chunk-") ||
+    filenamePart.startsWith("frag-")
+  ) {
+    return false;
+  }
   if (fullLower.includes("bytestart=") || fullLower.includes("byteend=") || fullLower.includes("range=")) return false;
   if (ct.startsWith("image/") || ct.startsWith("text/") || ct.includes("javascript") || ct.includes("json") || ct.includes("font")) {
     return false;
