@@ -723,13 +723,46 @@ function createIDMPanel(videoEl) {
       qualityFilename.style.display = "block";
     }
     qualityList.innerHTML = "";
-    options.forEach(opt => {
+
+    // Pick best recommended non-bridge video option (prefer 1080p or highest available resolution)
+    let bestIdx = -1;
+    let bestScore = -1;
+    options.forEach((opt, idx) => {
+      if (opt.bridge_url || opt.type === "audio") return;
+      const hMatch = String(opt.height || opt.label || "").match(/(\d{3,4})p?/i);
+      const resNum = hMatch ? parseInt(hMatch[1], 10) : 0;
+      let score = resNum > 0 ? (resNum === 1080 ? 5000 : resNum) : 100;
+      if (opt.direct_url) score += 50;
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = idx;
+      }
+    });
+
+    options.forEach((opt, idx) => {
       const item = document.createElement("div");
       item.className = "idm-quality-item";
       item.dataset.fmt = opt.format_id;
       item.dataset.label = opt.label;
+
+      let recTagHtml = "";
+      let subHintHtml = "";
+      if (idx === bestIdx) {
+        recTagHtml = `<span class="idm-rec-tag best">★ Rekomendasi</span>`;
+      } else if (opt.bridge_url) {
+        recTagHtml = `<span class="idm-rec-tag shield">🛡 Anti-Blokir</span>`;
+        subHintHtml = `<span class="idm-rec-sub">Pakai jika unduhan langsung gagal / 403</span>`;
+      } else if (opt.type === "audio") {
+        recTagHtml = `<span class="idm-rec-tag audio">🎵 Audio</span>`;
+      }
+
       item.innerHTML = `
-        <span>${opt.label}</span>
+        <div style="display:flex;flex-direction:column;min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
+            <span>${opt.label}</span>${recTagHtml}
+          </div>
+          ${subHintHtml}
+        </div>
         <span class="idm-quality-badge">${opt.height || (opt.type === "audio" ? "MP3" : "MP4")}</span>
       `;
 

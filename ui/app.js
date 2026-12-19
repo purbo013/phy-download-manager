@@ -547,6 +547,8 @@ function getRowHTML(d, rowNum) {
   const safeError = escapeHtml(d.error_message || "");
 
   const videoRes = extractVideoResolution(d);
+  const methodBadge = getDownloadMethodBadge(d);
+  const errorHint = d.status === "error" ? getErrorRecommendation(d.error_message) : "";
 
   return `
     <td>${rowNum}</td>
@@ -555,7 +557,10 @@ function getRowHTML(d, rowNum) {
         ${getCategoryIconHTML(d.category, d.filename)}
         <div class="file-title-wrap">
           <span class="file-title-text">${safeFilename}</span>
-          ${videoRes ? `<span class="file-res-tag">${escapeHtml(videoRes)}</span>` : ""}
+          <div class="file-sub-tags">
+            ${videoRes ? `<span class="file-res-tag">${escapeHtml(videoRes)}</span>` : ""}
+            ${methodBadge}
+          </div>
         </div>
       </div>
     </td>
@@ -570,7 +575,8 @@ function getRowHTML(d, rowNum) {
           <span class="badge-status ${d.status}" title="${safeError}">${d.status}</span>
           <span>${Math.floor(percent)}%</span>
         </div>
-        ${d.status === "error" && safeError ? `<div style="font-size: 0.68rem; color: var(--danger); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px;" title="${safeError}">${safeError}</div>` : ""}
+        ${d.status === "error" && safeError ? `<div style="font-size: 0.68rem; color: var(--danger); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px;" title="${safeError}">${safeError}</div>` : ""}
+        ${errorHint ? `<div class="error-hint-text" title="${escapeHtml(errorHint)}">💡 ${escapeHtml(errorHint)}</div>` : ""}
       </div>
     </td>
     <td><span class="category-pill">${escapeHtml(d.category || "Other")}</span></td>
@@ -987,9 +993,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const dropped = extractDroppedUrl(e.dataTransfer);
     if (dropped) {
       document.getElementById("inputUrl").value = dropped;
+      updateUrlRecommendationBox();
       openModal("modalAdd");
     }
   });
+
+  const urlInputEl = document.getElementById("inputUrl");
+  if (urlInputEl) {
+    urlInputEl.addEventListener("input", updateUrlRecommendationBox);
+  }
 
   // Top Toolbar Buttons
   document.getElementById("btnOpenAddModal").onclick = async () => {
@@ -1011,6 +1023,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       } catch (e) {}
     }
+    updateUrlRecommendationBox();
     openModal("modalAdd");
   };
 
@@ -1911,3 +1924,118 @@ document.addEventListener("DOMContentLoaded", () => {
     };
   }
 });
+
+function classifyUrlRecommendation(rawUrl) {
+  let host = "";
+  let path = "";
+  try {
+    const u = new URL(rawUrl);
+    host = u.hostname.replace(/^www\./i, "").toLowerCase();
+    path = u.pathname.toLowerCase();
+  } catch {
+    return null;
+  }
+
+  if (/\.(m3u8|mpd)(\?|$)/i.test(rawUrl) || /(pornhub|xvideos|xhamster|xnxx|redtube|youporn|spankbang)\./i.test(host)) {
+    return {
+      host,
+      kind: "bridge",
+      badge: "🛡 Streaming / Perlu Browser",
+      text: "Jika grab langsung gagal (blokir ISP/SSL/403), buka di browser lalu unduh lewat tombol Download (MP4 / Browser Bridge) dari ekstensi."
+    };
+  }
+
+  if (/(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch|twitter\.com|x\.com|vimeo\.com|twitch\.tv|dailymotion\.com|bilibili\.com)/i.test(host)) {
+    return {
+      host,
+      kind: "video",
+      badge: "🎬 Video Platform",
+      text: "Rekomendasi: Gunakan Media Grabber (yt-dlp) untuk memilih resolusi terbaik atau ekstrak audio MP3."
+    };
+  }
+
+  if (/(drive\.google\.com|mediafire\.com|mega\.nz|dropbox\.com|1fichier\.com|pixeldrain\.com)/i.test(host)) {
+    return {
+      host,
+      kind: "cloud",
+      badge: "☁️ Cloud Storage",
+      text: "Rekomendasi: Pastikan tautan bersifat publik. Jika muncul halaman preview, klik tombol unduh dari browser."
+    };
+  }
+
+  if (/\.(zip|rar|7z|tar|gz|exe|msi|iso|apk|pdf|mp4|mkv|webm|mp3|flac|dmg|pkg)(\?|$)/i.test(path)) {
+    return {
+      host,
+      kind: "direct",
+      badge: "⚡ Direct Multi-Segment",
+      text: "Rekomendasi: Optimal dengan 8–32 koneksi paralel untuk kecepatan unduh maksimal."
+    };
+  }
+
+  return {
+    host,
+    kind: "web",
+    badge: "🌐 Auto-Detect",
+    text: "Rekomendasi: Phy DM akan mendeteksi tipe file atau stream video secara otomatis."
+  };
+}
+
+function updateUrlRecommendationBox() {
+  const input = document.getElementById("inputUrl");
+  const box = document.getElementById("urlRecommendationBox");
+  if (!input || !box) return;
+
+  const lines = input.value
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter((s) => /^https?:\/\//i.test(s));
+
+  if (lines.length === 0) {
+    box.style.display = "none";
+    box.innerHTML = "";
+    return;
+  }
+
+  box.style.display = "flex";
+  box.innerHTML = lines.slice(0, 5).map((u) => {
+    const rec = classifyUrlRecommendation(u);
+    if (!rec) return "";
+    return `
+      <div class="url-rec-item">
+        <span class="url-rec-badge ${rec.kind}">${rec.badge}</span>
+        <div class="url-rec-text">
+          <span class="url-rec-domain">${escapeHtml(rec.host)}:</span>${escapeHtml(rec.text)}
+        </div>
+      </div>
+    `;
+  }).join("") + (lines.length > 5 ? `<div class="url-rec-text" style="font-size:0.7rem;padding-left:4px;">+${lines.length - 5} URL lainnya...</div>` : "");
+}
+
+function getDownloadMethodBadge(d) {
+  const url = String(d.url || "").toLowerCase();
+  if (url.startsWith("bridge://") || (d.error_message || "").includes("Browser Bridge")) {
+    return `<span class="row-method-tag bridge">🛡 Bridge</span>`;
+  }
+  if (/\.(m3u8|mpd)(\?|$)/i.test(url)) {
+    return `<span class="row-method-tag video">📡 HLS</span>`;
+  }
+  if (/(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|pornhub\.com|vimeo\.com)/i.test(url)) {
+    return `<span class="row-method-tag video">🎬 yt-dlp</span>`;
+  }
+  return `<span class="row-method-tag direct">⚡ Direct</span>`;
+}
+
+function getErrorRecommendation(errMsg) {
+  const msg = String(errMsg || "").toLowerCase();
+  if (!msg) return "";
+  if (msg.includes("unable to extract title") || msg.includes("certificate_verify_failed") || msg.includes("hostname mismatch")) {
+    return "Rekomendasi: Buka di browser (VPN/DoH) lalu unduh via Ekstensi (MP4 / Browser Bridge)";
+  }
+  if (msg.includes("403") || msg.includes("forbidden") || msg.includes("unauthorized")) {
+    return "Rekomendasi: Gunakan Browser Bridge (Anti-403) di ekstensi browser";
+  }
+  if (msg.includes("404") || msg.includes("not found")) {
+    return "Rekomendasi: Tautan kedaluwarsa, muat ulang halaman sumber lalu tangkap ulang URL";
+  }
+  return "";
+}
