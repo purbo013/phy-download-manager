@@ -818,6 +818,69 @@ function createIDMPanel(videoEl) {
     });
   }
 
+  async function extractPageMediaDefinitions() {
+    const results = [];
+    const seen = new Set();
+    const pushItem = (url, qualityVal, formatStr) => {
+      if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) return;
+      seen.add(url);
+      const fmt = String(formatStr || "").toLowerCase();
+      const isHls = fmt === "hls" || /\.m3u8(\?|$)/i.test(url);
+      const qStr = Array.isArray(qualityVal) ? "" : String(qualityVal || "").replace(/p$/i, "").trim();
+      const qNum = /^\d{3,4}$/.test(qStr) ? parseInt(qStr, 10) : 0;
+      results.push({
+        url,
+        kind: isHls ? "HLS (.m3u8)" : "MP4",
+        resolution: qNum > 0 ? `${qNum}p` : "",
+        qualityNum: qNum,
+        title: resolveVideoTitle(videoEl),
+        referer: window.location.href
+      });
+    };
+
+    try {
+      const remoteEndpoints = [];
+      const scripts = document.querySelectorAll("script");
+      for (const sc of scripts) {
+        const txt = sc.textContent || "";
+        if (!txt.includes("mediaDefinitions") && !txt.includes("videoUrl")) continue;
+
+        const mdMatch = txt.match(/"mediaDefinitions"\s*:\s*(\[[\s\S]*?\])\s*[,}]/);
+        if (mdMatch) {
+          try {
+            const defs = JSON.parse(mdMatch[1]);
+            for (const d of defs) {
+              const rawUrl = (d && d.videoUrl) ? String(d.videoUrl).replace(/\\\//g, "/") : "";
+              if (!rawUrl) continue;
+              if (rawUrl.includes("/video/get_media") || d.remote === true) {
+                remoteEndpoints.push(rawUrl);
+              } else {
+                pushItem(rawUrl, d.quality, d.format);
+              }
+            }
+          } catch (e) {}
+        }
+      }
+
+      for (const ep of remoteEndpoints.slice(0, 3)) {
+        try {
+          const resp = await fetch(ep, { credentials: "include" });
+          if (resp.ok) {
+            const data = await resp.json();
+            if (Array.isArray(data)) {
+              for (const d of data) {
+                const rawUrl = (d && d.videoUrl) ? String(d.videoUrl).replace(/\\\//g, "/") : "";
+                if (rawUrl) pushItem(rawUrl, d.quality, d.format);
+              }
+            }
+          }
+        } catch (e) {}
+      }
+    } catch (e) {}
+
+    return results;
+  }
+
   function getDirectVideoUrls() {
     const found = [];
     const seen = new Set();
@@ -858,7 +921,7 @@ function createIDMPanel(videoEl) {
       }
     }
 
-    chrome.runtime.sendMessage({ type: "GET_SNIFFED_MEDIA" }, (sniffResp) => {
+    chrome.runtime.sendMessage({ type: "GET_SNIFFED_MEDIA" }, async (sniffResp) => {
       const tabMedia = (sniffResp && sniffResp.items) ? sniffResp.items : [];
       let combined = [];
 
@@ -870,19 +933,26 @@ function createIDMPanel(videoEl) {
           return match ? { ...match, title: item.title || match.title } : item;
         });
       } else {
-        // Merge ownDirect + page performance entries + tab-wide sniffed media
+        // Merge page-embedded definitions (e.g. 720p/480p/240p) + ownDirect + performance + tab-wide sniffed media
+        const pageDefs = await extractPageMediaDefinitions();
         const localMedia = getDirectVideoUrls();
         const seen = new Set();
         const enrichedOwn = ownDirect.map(item => {
           const match = tabMedia.find(t => t.url === item.url);
           return match ? { ...match, title: item.title || match.title } : item;
         });
-        for (const item of [...enrichedOwn, ...localMedia, ...tabMedia]) {
+        for (const item of [...pageDefs, ...enrichedOwn, ...localMedia, ...tabMedia]) {
           if (item.url && !seen.has(item.url)) {
             seen.add(item.url);
             combined.push(item);
           }
         }
+        const getResScore = (it) => {
+          if (it.qualityNum) return it.qualityNum;
+          const m = String(it.resolution || it.url || "").match(/(?:^|[\/_\-.=x])(2160|1440|1080|720|480|360|240|144)[pP]?(?:[\/_\-.?&]|$)/);
+          return m ? parseInt(m[1], 10) : 0;
+        };
+        combined.sort((a, b) => getResScore(b) - getResScore(a));
       }
 
       if (combined.length > 0) {
@@ -1014,8 +1084,10 @@ function createIDMPanel(videoEl) {
           return Math.round(b / 1024) + " KB";
         };
         const guessResFromUrl = (u) => {
-          const m = String(u || "").match(/(?:^|[\/_\-.])(2160|1440|1080|720|480|360|240|144)[pP](?:[\/_\-.?]|$)/);
-          return m ? `${m[1]}p` : "";
+          const m = String(u || "").match(/(?:^|[\/_\-.=])(2160|1440|1080|720|480|360|240|144)[pP](?:[\/_\-.?&]|$)/);
+          if (m) return `${m[1]}p`;
+          const m2 = String(u || "").match(/[\/_](2160|1440|1080|720|480|360|240|144)[_\/]/);
+          return m2 ? `${m2[1]}p` : "";
         };
         const opts = [];
         items.slice(0, 12).forEach((m, idx) => {
