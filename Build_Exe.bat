@@ -52,10 +52,22 @@ for /f "delims=" %%i in ('where ffmpeg.exe 2^>nul') do (
 :got_ffmpeg
 if not exist "dist\PhyDownloadManager\data" mkdir "dist\PhyDownloadManager\data"
 if not exist "dist\PhyDownloadManager\downloads" mkdir "dist\PhyDownloadManager\downloads"
+
+echo [4/4] Membuat Auto Installer (PhyDownloadManager_Setup.exe)...
+python -c "import pathlib, zipfile; src=pathlib.Path('dist/PhyDownloadManager'); zf=zipfile.ZipFile('PhyDownloadManager_payload.zip','w',zipfile.ZIP_DEFLATED); [zf.write(p, p.relative_to(src)) for p in src.rglob('*') if p.is_file()]; zf.close()"
+python -m PyInstaller --noconfirm --clean --windowed --onefile ^
+    --name "PhyDownloadManager_Setup" ^
+    --icon "phy_icon.ico" ^
+    --add-data "PhyDownloadManager_payload.zip;." ^
+    --add-data "version.json;." ^
+    --hidden-import winreg ^
+    installer.py
+if exist "PhyDownloadManager_payload.zip" del /Q "PhyDownloadManager_payload.zip"
 if exist "build" rmdir /s /q "build"
 
 echo.
 echo ===================================================
 echo   BUILD SELESAI!
-echo   Output: dist\PhyDownloadManager\PhyDownloadManager.exe
+echo   Output App  : dist\PhyDownloadManager\PhyDownloadManager.exe
+echo   Auto Setup  : dist\PhyDownloadManager_Setup.exe
 echo ===================================================
