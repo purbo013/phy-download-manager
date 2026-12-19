@@ -153,8 +153,13 @@ def perform_install(install_dir: Path = DEFAULT_INSTALL_DIR, progress_cb=None, l
     if not exe_path.exists():
         raise FileNotFoundError(f"Executable tidak ditemukan setelah ekstraksi: {exe_path}")
 
-    # Write clean uninstaller batch + copy setup exe if frozen for Add/Remove Programs
+    # Write clean uninstaller batch + create shortcuts
     report(78, "Membuat shortcut Desktop & Start Menu...")
+    desktop_lnk = _get_desktop_dir() / f"{APP_NAME}.lnk"
+    start_menu_dir = _get_start_menu_dir()
+    start_lnk = start_menu_dir / f"{APP_NAME}.lnk"
+    uninstall_lnk = start_menu_dir / f"Uninstall {APP_NAME}.lnk"
+
     uninstall_bat = install_dir / "Uninstall.bat"
     uninstall_bat.write_text(
         "@echo off\n"
@@ -162,16 +167,12 @@ def perform_install(install_dir: Path = DEFAULT_INSTALL_DIR, progress_cb=None, l
         "timeout /t 1 /nobreak >nul\n"
         "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v PhyDownloadManager /f >nul 2>&1\n"
         "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PhyDownloadManager\" /f >nul 2>&1\n"
-        "del /Q \"%USERPROFILE%\\Desktop\\Phy Download Manager.lnk\" >nul 2>&1\n"
-        "rmdir /S /Q \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Phy Download Manager\" >nul 2>&1\n"
-        "start \"\" cmd /c \"timeout /t 2 /nobreak >nul && rmdir /S /Q \\\"%~dp0\\\"\"\n",
+        f'del /Q "{desktop_lnk}" >nul 2>&1\n'
+        f'rmdir /S /Q "{start_menu_dir}" >nul 2>&1\n'
+        'cd /d "%TEMP%"\n'
+        f'start "" cmd /c "timeout /t 2 /nobreak >nul && rmdir /S /Q ""{install_dir}"""\n',
         encoding="utf-8",
     )
-
-    desktop_lnk = _get_desktop_dir() / f"{APP_NAME}.lnk"
-    start_menu_dir = _get_start_menu_dir()
-    start_lnk = start_menu_dir / f"{APP_NAME}.lnk"
-    uninstall_lnk = start_menu_dir / f"Uninstall {APP_NAME}.lnk"
 
     _create_shortcut(desktop_lnk, exe_path, icon_path=exe_path, work_dir=install_dir)
     _create_shortcut(start_lnk, exe_path, icon_path=exe_path, work_dir=install_dir)
