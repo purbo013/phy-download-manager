@@ -290,6 +290,32 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
         }
 
         if (item.status === "completed") {
+          const downloadedSize = item.total_bytes || item.downloaded_bytes || 0;
+          if (
+            fallbackBridgeUrl &&
+            !bridgeTried &&
+            /^https?:\/\//i.test(fallbackBridgeUrl) &&
+            downloadedSize > 0 &&
+            downloadedSize < 32 * 1024
+          ) {
+            clearInterval(localInterval);
+            if (statusEl) {
+              statusEl.textContent = "File terlalu kecil — beralih ke Browser Bridge...";
+              statusEl.style.color = "#d97706";
+            }
+            const cleanName = (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4";
+            chrome.runtime.sendMessage({
+              type: "BRIDGE_DOWNLOAD",
+              url: fallbackBridgeUrl,
+              filename: cleanName
+            }, (brResp) => {
+              if (brResp && brResp.success && brResp.data && brResp.data.download_id) {
+                closePopup();
+                showDownloadProgressPopup(brResp.data.download_id, title, qualityLabel + " (Bridge)", fallbackBridgeUrl, true);
+              }
+            });
+            return;
+          }
           if (fillEl) {
             fillEl.style.setProperty("width", "100%", "important");
             fillEl.classList.remove("paused");
@@ -329,7 +355,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
             fallbackBridgeUrl &&
             !bridgeTried &&
             /^https?:\/\//i.test(fallbackBridgeUrl) &&
-            (errMsg.includes("403") || errMsg.toLowerCase().includes("forbidden"))
+            (errMsg.includes("403") || errMsg.toLowerCase().includes("forbidden") || errMsg.includes("Browser Bridge") || errMsg.includes("CERTIFICATE"))
           ) {
             clearInterval(localInterval);
             if (statusEl) {

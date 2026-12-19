@@ -541,6 +541,11 @@ class DownloadTask:
             if is_html_page or is_manifest:
                 raise StreamRedirectError(f"Detected {ctype} stream/page")
 
+            is_video_ext = lower_name.endswith((".mp4", ".mkv", ".webm", ".avi", ".mov", ".flv"))
+            is_non_media_ctype = ctype.startswith("text/") or ctype in ("application/json", "application/xml", "text/xml")
+            if is_video_ext and (is_non_media_ctype or (0 < self.total_bytes < 16 * 1024)):
+                raise ValueError(f"File tidak valid ({self.total_bytes} B, {ctype or 'unknown'}) - gunakan Browser Bridge")
+
             Path(self.save_dir).mkdir(parents=True, exist_ok=True)
 
             # Update database with probed info and clear any old error_message
