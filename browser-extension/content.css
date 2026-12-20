@@ -64,20 +64,18 @@
 .idm-panel-icon {
   width: 22px !important;
   height: 22px !important;
-  border-radius: 9999px !important;
-  background: linear-gradient(135deg, #38bdf8 0%, #2563eb 100%) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   flex-shrink: 0 !important;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.45) !important;
   pointer-events: none !important;
 }
 
-.idm-panel-icon svg {
-  width: 13px !important;
-  height: 13px !important;
-  color: #ffffff !important;
+.idm-panel-icon img {
+  width: 20px !important;
+  height: 20px !important;
+  object-fit: contain !important;
+  display: block !important;
 }
 
 .idm-panel-text {

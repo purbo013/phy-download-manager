@@ -78,6 +78,17 @@ def _post_api(url: str, path: str):
 
 def _create_tray_image():
     from PIL import Image, ImageDraw
+    for candidate in (
+        BUNDLE_DIR / "ui" / "icon.png",
+        BASE_DIR / "ui" / "icon.png",
+        BUNDLE_DIR / "phy_icon.ico",
+        BASE_DIR / "phy_icon.ico",
+    ):
+        if candidate.exists():
+            try:
+                return Image.open(candidate).convert("RGBA").resize((64, 64), Image.Resampling.LANCZOS)
+            except Exception:
+                pass
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     draw.rounded_rectangle([4, 4, 60, 60], radius=14, fill=(37, 99, 235, 255))

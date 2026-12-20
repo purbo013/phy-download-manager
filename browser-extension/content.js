@@ -60,9 +60,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
   popup.innerHTML = `
     <div class="idm-popup-header">
       <div class="idm-popup-title">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-          <polygon points="3,2 14,8 3,14" fill="#16a34a" />
-        </svg>
+        <img src="${chrome.runtime.getURL("icons/icon32.png")}" width="16" height="16" alt="" style="display:block;flex-shrink:0;object-fit:contain;">
         <span>Phy Download Manager - Progress</span>
       </div>
       <div class="idm-popup-header-btns">
@@ -114,9 +112,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
   tray.style.setProperty("display", "none", "important");
   tray.title = "Klik untuk membuka kembali progres unduhan";
   tray.innerHTML = `
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" style="flex-shrink:0;">
-      <polygon points="3,2 14,8 3,14" fill="#16a34a" />
-    </svg>
+    <img src="${chrome.runtime.getURL("icons/icon32.png")}" width="16" height="16" alt="" style="display:block;flex-shrink:0;object-fit:contain;">
     <div class="idm-tray-info">
       <div class="idm-tray-top">
         <span class="idm-tray-title">${safeTitle}</span>
@@ -649,11 +645,7 @@ function createIDMPanel(videoEl) {
     </div>
     <div class="idm-panel-main" title="Unduh video ini dengan Phy Download Manager">
       <div class="idm-panel-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 4v11"></path>
-          <polyline points="7 11 12 16 17 11"></polyline>
-          <path d="M5 20h14"></path>
-        </svg>
+        <img src="${chrome.runtime.getURL("icons/icon48.png")}" alt="Download">
       </div>
       <span class="idm-panel-text">Download</span>
     </div>

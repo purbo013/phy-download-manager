@@ -12,8 +12,10 @@ if %ERRORLEVEL% NEQ 0 (
     python -m pip install pyinstaller pywebview pystray pillow websockets
 )
 
-echo [1/3] Membuat ikon aplikasi...
-python -c "from PIL import Image, ImageDraw; img=Image.new('RGBA',(256,256),(0,0,0,0)); d=ImageDraw.Draw(img); d.rounded_rectangle([16,16,240,240],radius=56,fill=(37,99,235,255)); d.rectangle([108,60,148,144],fill=(255,255,255,255)); d.polygon([(68,132),(188,132),(128,200)],fill=(255,255,255,255)); img.save('phy_icon.ico',format='ICO',sizes=[(256,256),(64,64),(32,32),(16,16)])"
+echo [1/3] Memeriksa ikon aplikasi...
+if not exist "phy_icon.ico" (
+    python -c "from PIL import Image; Image.open('ui/icon.png').convert('RGBA').save('phy_icon.ico',format='ICO',sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
+)
 
 echo [2/3] Menjalankan PyInstaller...
 python -m PyInstaller --noconfirm --clean --windowed --onedir ^
