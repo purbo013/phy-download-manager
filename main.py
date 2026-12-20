@@ -117,10 +117,9 @@ def run_standalone_desktop(url: str, port: int):
             return
         try:
             import ctypes
+            from ctypes import wintypes
+
             user32 = ctypes.windll.user32
-            hwnd = user32.FindWindowW(None, "Phy Download Manager")
-            if not hwnd:
-                return
             ico_path = None
             for cand in (BUNDLE_DIR / "phy_icon.ico", BASE_DIR / "phy_icon.ico"):
                 if cand.exists():
@@ -128,17 +127,54 @@ def run_standalone_desktop(url: str, port: int):
                     break
             if not ico_path:
                 return
+
             IMAGE_ICON = 1
             LR_LOADFROMFILE = 0x0010
             WM_SETICON = 0x0080
+            GCLP_HICON = -14
+            GCLP_HICONSM = -34
+
             h_small = user32.LoadImageW(None, ico_path, IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
-            h_big = user32.LoadImageW(None, ico_path, IMAGE_ICON, 48, 48, LR_LOADFROMFILE)
-            if h_small:
-                user32.SendMessageW(hwnd, WM_SETICON, 0, h_small)
-            if h_big:
-                user32.SendMessageW(hwnd, WM_SETICON, 1, h_big)
+            h_big = user32.LoadImageW(None, ico_path, IMAGE_ICON, 64, 64, LR_LOADFROMFILE)
+            if not h_small and not h_big:
+                return
+
+            current_pid = os.getpid()
+            matched_hwnds = []
+
+            @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+            def _enum_cb(hwnd, lparam):
+                pid = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value == current_pid:
+                    matched_hwnds.append(hwnd)
+                return True
+
+            user32.EnumWindows(_enum_cb, 0)
+            if not matched_hwnds:
+                fallback = user32.FindWindowW(None, "Phy Download Manager")
+                if fallback:
+                    matched_hwnds.append(fallback)
+
+            set_cls = getattr(user32, "SetClassLongPtrW", None) or getattr(user32, "SetClassLongW", None)
+            for hwnd in matched_hwnds:
+                if h_small:
+                    user32.SendMessageW(hwnd, WM_SETICON, 0, h_small)
+                    if set_cls:
+                        set_cls(hwnd, GCLP_HICONSM, h_small)
+                if h_big:
+                    user32.SendMessageW(hwnd, WM_SETICON, 1, h_big)
+                    if set_cls:
+                        set_cls(hwnd, GCLP_HICON, h_big)
         except Exception:
             pass
+
+    def _schedule_window_icon():
+        def _worker():
+            for delay in (0.2, 0.8, 2.0):
+                time.sleep(delay)
+                _apply_window_icon()
+        threading.Thread(target=_worker, daemon=True).start()
 
     def show_main_window():
         win = window_ref.get("win")
@@ -242,6 +278,7 @@ def run_standalone_desktop(url: str, port: int):
 
         win.events.closing += on_closing
         win.events.shown += _apply_window_icon
+        _schedule_window_icon()
         ico_arg = next((str(c) for c in (BUNDLE_DIR / "phy_icon.ico", BASE_DIR / "phy_icon.ico") if c.exists()), None)
         try:
             webview.start(icon=ico_arg) if ico_arg else webview.start()
