@@ -153,6 +153,11 @@ def perform_install(install_dir: Path = DEFAULT_INSTALL_DIR, progress_cb=None, l
     if not exe_path.exists():
         raise FileNotFoundError(f"Executable tidak ditemukan setelah ekstraksi: {exe_path}")
 
+    bundled_ext = install_dir / "_internal" / "browser-extension"
+    target_ext = install_dir / "browser-extension"
+    if bundled_ext.exists():
+        shutil.copytree(bundled_ext, target_ext, dirs_exist_ok=True)
+
     # Write clean uninstaller batch + create shortcuts
     report(78, "Membuat shortcut Desktop & Start Menu...")
     desktop_lnk = _get_desktop_dir() / f"{APP_NAME}.lnk"

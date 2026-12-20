@@ -78,11 +78,11 @@ BROWSERS_CATALOG = [
 
 
 def ensure_extension_dir() -> Path:
-    """Ensures browser-extension folder exists on disk next to the app."""
+    """Ensures browser-extension folder on disk next to the app stays synced with the bundle."""
     target_dir = BASE_DIR / "browser-extension"
     bundled_dir = BUNDLE_DIR / "browser-extension"
-    if not target_dir.exists() and bundled_dir.exists():
-        shutil.copytree(bundled_dir, target_dir)
+    if bundled_dir.exists() and bundled_dir.resolve() != target_dir.resolve():
+        shutil.copytree(bundled_dir, target_dir, dirs_exist_ok=True)
     return target_dir
 
 
