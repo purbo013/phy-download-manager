@@ -23,6 +23,7 @@ python -m PyInstaller --noconfirm --clean --windowed --onedir ^
     --icon "phy_icon.ico" ^
     --add-data "ui;ui" ^
     --add-data "browser-extension;browser-extension" ^
+    --add-data "phy_icon.ico;." ^
     --add-data "version.json;." ^
     --collect-submodules uvicorn ^
     --collect-submodules fastapi ^

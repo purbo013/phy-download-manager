@@ -112,12 +112,41 @@ def run_standalone_desktop(url: str, port: int):
     window_ref = {"win": None}
     tray_ref = {"icon": None}
 
+    def _apply_window_icon():
+        if os.name != "nt":
+            return
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            hwnd = user32.FindWindowW(None, "Phy Download Manager")
+            if not hwnd:
+                return
+            ico_path = None
+            for cand in (BUNDLE_DIR / "phy_icon.ico", BASE_DIR / "phy_icon.ico"):
+                if cand.exists():
+                    ico_path = str(cand)
+                    break
+            if not ico_path:
+                return
+            IMAGE_ICON = 1
+            LR_LOADFROMFILE = 0x0010
+            WM_SETICON = 0x0080
+            h_small = user32.LoadImageW(None, ico_path, IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
+            h_big = user32.LoadImageW(None, ico_path, IMAGE_ICON, 48, 48, LR_LOADFROMFILE)
+            if h_small:
+                user32.SendMessageW(hwnd, WM_SETICON, 0, h_small)
+            if h_big:
+                user32.SendMessageW(hwnd, WM_SETICON, 1, h_big)
+        except Exception:
+            pass
+
     def show_main_window():
         win = window_ref.get("win")
         if win is not None:
             try:
                 win.show()
                 win.restore()
+                _apply_window_icon()
                 win.on_top = True
                 if os.name == "nt":
                     import ctypes
@@ -212,7 +241,12 @@ def run_standalone_desktop(url: str, port: int):
             return True
 
         win.events.closing += on_closing
-        webview.start()
+        win.events.shown += _apply_window_icon
+        ico_arg = next((str(c) for c in (BUNDLE_DIR / "phy_icon.ico", BASE_DIR / "phy_icon.ico") if c.exists()), None)
+        try:
+            webview.start(icon=ico_arg) if ico_arg else webview.start()
+        except TypeError:
+            webview.start()
         return
     except Exception as e:
         log_error("Main", f"WebView2 fallback ke browser: {e}", exc=e)
