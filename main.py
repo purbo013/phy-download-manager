@@ -134,6 +134,11 @@ def run_standalone_desktop(url: str, port: int):
             GCLP_HICON = -14
             GCLP_HICONSM = -34
 
+            user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+            user32.LoadImageW.restype = ctypes.c_void_p
+            user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, ctypes.c_void_p]
+            user32.SendMessageW.restype = ctypes.c_void_p
+
             h_small = user32.LoadImageW(None, ico_path, IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
             h_big = user32.LoadImageW(None, ico_path, IMAGE_ICON, 64, 64, LR_LOADFROMFILE)
             if not h_small and not h_big:
@@ -157,6 +162,10 @@ def run_standalone_desktop(url: str, port: int):
                     matched_hwnds.append(fallback)
 
             set_cls = getattr(user32, "SetClassLongPtrW", None) or getattr(user32, "SetClassLongW", None)
+            if set_cls:
+                set_cls.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+                set_cls.restype = ctypes.c_void_p
+
             for hwnd in matched_hwnds:
                 if h_small:
                     user32.SendMessageW(hwnd, WM_SETICON, 0, h_small)
