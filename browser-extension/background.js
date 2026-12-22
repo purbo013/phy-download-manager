@@ -563,7 +563,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       let downloadId = null;
       try {
         const isHlsUrl = message.url.toLowerCase().split("?")[0].endsWith(".m3u8") || Boolean(message.is_hls);
-        const resp = await fetch(message.url, { credentials: "include" });
+        const fetchOpts = { credentials: "include" };
+        if (message.referrer) {
+          fetchOpts.referrer = message.referrer;
+        }
+        const resp = await fetch(message.url, fetchOpts);
         if (!resp.ok) {
           return sendResponse({ success: false, error: `Browser fetch HTTP ${resp.status}` });
         }

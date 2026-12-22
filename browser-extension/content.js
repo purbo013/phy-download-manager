@@ -347,22 +347,35 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
           if (statusEl) statusEl.textContent = pct >= 100 ? "Menggabungkan video & audio..." : "Sedang Mengunduh...";
         } else if (item.status === "error") {
           const errMsg = item.error_message || "Terjadi kesalahan";
+          const lowerErr = errMsg.toLowerCase();
+          const shouldBridgeFallback =
+            lowerErr.includes("403") ||
+            lowerErr.includes("472") ||
+            lowerErr.includes("401") ||
+            lowerErr.includes("forbidden") ||
+            lowerErr.includes("browser bridge") ||
+            lowerErr.includes("certificate") ||
+            lowerErr.includes("getaddrinfo") ||
+            lowerErr.includes("failed to resolve") ||
+            lowerErr.includes("timed out") ||
+            lowerErr.includes("timeout");
           if (
             fallbackBridgeUrl &&
             !bridgeTried &&
             /^https?:\/\//i.test(fallbackBridgeUrl) &&
-            (errMsg.includes("403") || errMsg.toLowerCase().includes("forbidden") || errMsg.includes("Browser Bridge") || errMsg.includes("CERTIFICATE"))
+            shouldBridgeFallback
           ) {
             clearInterval(localInterval);
             if (statusEl) {
-              statusEl.textContent = "Server 403 — beralih ke Browser Bridge...";
+              statusEl.textContent = "Akses langsung diblokir — beralih ke Browser Bridge...";
               statusEl.style.color = "#d97706";
             }
             const cleanName = (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4";
             chrome.runtime.sendMessage({
               type: "BRIDGE_DOWNLOAD",
               url: fallbackBridgeUrl,
-              filename: cleanName
+              filename: cleanName,
+              referrer: window.location.href
             }, (brResp) => {
               if (brResp && brResp.success && brResp.data && brResp.data.download_id) {
                 closePopup();
@@ -793,7 +806,8 @@ function createIDMPanel(videoEl) {
           ? {
               type: "BRIDGE_DOWNLOAD",
               url: opt.bridge_url,
-              filename: (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4"
+              filename: (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4",
+              referrer: opt.referer || window.location.href
             }
           : opt.direct_url
           ? {
