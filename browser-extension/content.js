@@ -1497,11 +1497,20 @@ setInterval(() => {
 positionFloatingPanels();
 scanDomForMedia();
 
-// Allow popup to trigger a manual page scan
+// Allow popup/background to trigger a manual page scan or download progress popup
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "SCAN_PAGE_MEDIA") {
     const items = scanDomForMedia();
     sendResponse({ success: true, count: items.length });
+    return false;
+  }
+  if (message.type === "SHOW_DOWNLOAD_PROGRESS" && message.download_id) {
+    showDownloadProgressPopup(
+      message.download_id,
+      message.title || document.title || "File Download",
+      message.quality || "Direct"
+    );
+    sendResponse({ success: true });
     return false;
   }
 });

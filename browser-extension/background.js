@@ -318,6 +318,25 @@ function setupContextMenus() {
 chrome.runtime.onInstalled.addListener(setupContextMenus);
 chrome.runtime.onStartup.addListener(setupContextMenus);
 
+function notifyTabDownloadProgress(tabId, downloadId, title, quality) {
+  if (!downloadId) return;
+  const payload = {
+    type: "SHOW_DOWNLOAD_PROGRESS",
+    download_id: downloadId,
+    title: title || "File Download",
+    quality: quality || "Direct"
+  };
+  if (typeof tabId === "number" && tabId >= 0) {
+    chrome.tabs.sendMessage(tabId, payload).catch(() => {});
+    return;
+  }
+  chrome.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
+    if (tabs && tabs[0] && tabs[0].id >= 0) {
+      chrome.tabs.sendMessage(tabs[0].id, payload).catch(() => {});
+    }
+  });
+}
+
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === "phydl-download-link") {
     const targetUrl = info.linkUrl || info.srcUrl;
@@ -336,7 +355,14 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
         userAgent: navigator.userAgent,
         referrer: info.pageUrl || ""
       })
-    }).catch(() => {});
+    })
+      .then(r => r.json().catch(() => ({})))
+      .then(data => {
+        if (data && data.download_id) {
+          notifyTabDownloadProgress(tab && tab.id, data.download_id, data.filename || targetUrl.split("/").pop(), "Direct");
+        }
+      })
+      .catch(() => {});
   } else if (info.menuItemId === "phydl-grab-page") {
     const pageUrl = info.pageUrl || (tab && tab.url);
     if (!pageUrl || !pageUrl.startsWith("http")) return;
@@ -352,7 +378,14 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
         user_agent: navigator.userAgent,
         referer: pageUrl
       })
-    }).catch(() => {});
+    })
+      .then(r => r.json().catch(() => ({})))
+      .then(data => {
+        if (data && data.download_id) {
+          notifyTabDownloadProgress(tab && tab.id, data.download_id, (tab && tab.title) || "Web Video", "Best Quality");
+        }
+      })
+      .catch(() => {});
   }
 });
 
@@ -418,7 +451,7 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
         cookieString = cookies.map(c => `${c.name}=${c.value}`).join("; ");
       } catch (e) {}
 
-      await fetch(`${PHY_API}/add-download`, {
+      const addRes = await fetch(`${PHY_API}/add-download`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -429,6 +462,10 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
           referrer: downloadItem.referrer || ""
         })
       });
+      const addData = await addRes.json().catch(() => ({}));
+      if (addRes.ok && addData && addData.download_id) {
+        notifyTabDownloadProgress(downloadItem.tabId, addData.download_id, filename || addData.filename || "File Download", "Direct");
+      }
     } catch (err) {
       suggest();
     }

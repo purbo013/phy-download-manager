@@ -7,6 +7,7 @@ let ws = null;
 let probeResultData = null;
 let searchQuery = "";
 let notifyOnComplete = true;
+let showProgressWindowSetting = true;
 let doubleClickAction = localStorage.getItem("phy_dblclick") || "open";
 let contextTargetId = null;
 let dateFilterPeriod = "all"; // day | week | month | year | all
@@ -347,7 +348,12 @@ function handleWsMessage(msg) {
     if (msg.type === "completed") {
       notifyDownloadComplete(msg.filename);
     }
-    loadDownloads();
+    const newItemId = msg.type === "item_added" ? (msg.download_id || (msg.item && msg.item.id)) : null;
+    loadDownloads().then(() => {
+      if (newItemId && showProgressWindowSetting && !document.querySelector(".modal-overlay.show")) {
+        openDetailModal(newItemId);
+      }
+    });
   } else if (msg.type === "play_media") {
     openPlayerModal(msg.download_id, msg.filename || "");
   }
@@ -1496,7 +1502,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const autoCfg = await autoRes.json().catch(() => ({ enabled: false }));
 
     // General
-    document.getElementById("cfgShowProgressWindow").checked = cfg.show_progress_window !== "false";
+    showProgressWindowSetting = cfg.show_progress_window !== "false";
+    document.getElementById("cfgShowProgressWindow").checked = showProgressWindowSetting;
     document.getElementById("cfgStartImmediately").checked = cfg.start_immediately === "true";
     document.getElementById("cfgOverwriteExisting").checked = cfg.overwrite_existing === "true";
     const fallbackNotify = cfg.notify_on_complete === "false" ? "none" : "notification";
@@ -1552,6 +1559,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const speedTyped = document.getElementById("cfgSpeedLimit").value || "500";
     const notifyChecked = settingsNotifyMode !== "none";
     notifyOnComplete = notifyChecked;
+    showProgressWindowSetting = document.getElementById("cfgShowProgressWindow").checked;
     if (notifyChecked && "Notification" in window && Notification.permission === "default") {
       Notification.requestPermission().catch(() => {});
     }
