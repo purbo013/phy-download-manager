@@ -232,15 +232,24 @@ async def add_download(req: AddDownloadReq):
 @app.post("/add-download")
 async def add_download_from_browser(req: BrowserAddReq):
     url = _validate_url(req.url)
+    settings = await db.get_settings()
+    start_now = settings.get("start_immediately", "false") == "true"
     d_id = await queue_mgr.add_download(
         url=url,
         filename=req.filename,
         cookies=req.cookies or "",
         user_agent=req.userAgent or "",
         referrer=req.referrer or req.pageUrl or "",
-        auto_start=True
+        auto_start=start_now
     )
-    return {"status": "success", "id": d_id}
+    rec = await db.get_download(d_id)
+    return {
+        "status": "success",
+        "id": d_id,
+        "download_id": d_id,
+        "filename": (rec or {}).get("filename", req.filename or ""),
+        "auto_started": start_now
+    }
 
 
 @app.post("/api/downloads/{download_id}/pause")

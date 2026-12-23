@@ -379,6 +379,33 @@
     </div>
   </div>
 
+  <!-- Modal: Download Confirmation Dialog (when start_immediately is off) -->
+  <div class="modal-overlay" id="modalConfirmDownload">
+    <div class="modal" style="width: 500px;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>Unduhan Terdeteksi</span>
+        </div>
+        <button class="modal-close" id="btnConfirmCloseX">&times;</button>
+      </div>
+      <div class="modal-body" style="gap: 10px;">
+        <div class="form-group" style="margin-bottom: 0;">
+          <label for="confirmDownloadFilename">Nama File</label>
+          <input type="text" id="confirmDownloadFilename" class="form-control">
+        </div>
+        <div style="font-size: 0.76rem; color: var(--text-muted); background: var(--bg-main); padding: 10px; border-radius: 8px; border: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px;">
+          <div style="word-break: break-all;"><strong>URL:</strong> <span id="confirmDownloadUrl">-</span></div>
+          <div><strong>Simpan ke:</strong> <span id="confirmDownloadDir">-</span></div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button class="btn" id="btnConfirmCancel" style="color: var(--danger);">Batal</button>
+        <button class="btn primary" id="btnConfirmStart">⬇ Mulai Unduh</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Media Grabber (yt-dlp + FFmpeg) -->
   <div class="modal-overlay" id="modalGrabber">
     <div class="modal" style="width: 580px;">

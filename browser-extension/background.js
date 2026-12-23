@@ -318,13 +318,15 @@ function setupContextMenus() {
 chrome.runtime.onInstalled.addListener(setupContextMenus);
 chrome.runtime.onStartup.addListener(setupContextMenus);
 
-function notifyTabDownloadProgress(tabId, downloadId, title, quality) {
+function notifyTabDownloadProgress(tabId, downloadId, title, quality, waitConfirm = false, sourceUrl = "") {
   if (!downloadId) return;
   const payload = {
     type: "SHOW_DOWNLOAD_PROGRESS",
     download_id: downloadId,
     title: title || "File Download",
-    quality: quality || "Direct"
+    quality: quality || "Direct",
+    wait_confirm: Boolean(waitConfirm),
+    source_url: sourceUrl || ""
   };
   if (typeof tabId === "number" && tabId >= 0) {
     chrome.tabs.sendMessage(tabId, payload).catch(() => {});
@@ -359,7 +361,14 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       .then(r => r.json().catch(() => ({})))
       .then(data => {
         if (data && data.download_id) {
-          notifyTabDownloadProgress(tab && tab.id, data.download_id, data.filename || targetUrl.split("/").pop(), "Direct");
+          notifyTabDownloadProgress(
+            tab && tab.id,
+            data.download_id,
+            data.filename || targetUrl.split("/").pop(),
+            "Direct",
+            data.auto_started === false,
+            targetUrl
+          );
         }
       })
       .catch(() => {});
@@ -464,7 +473,14 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
       });
       const addData = await addRes.json().catch(() => ({}));
       if (addRes.ok && addData && addData.download_id) {
-        notifyTabDownloadProgress(downloadItem.tabId, addData.download_id, filename || addData.filename || "File Download", "Direct");
+        notifyTabDownloadProgress(
+          downloadItem.tabId,
+          addData.download_id,
+          filename || addData.filename || "File Download",
+          "Direct",
+          addData.auto_started === false,
+          url
+        );
       }
     } catch (err) {
       suggest();
@@ -811,10 +827,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "RESUME_DOWNLOAD") {
-    fetch(`${PHY_API}/api/downloads/${message.download_id}/resume`, { method: "POST" })
-      .then(res => res.json())
-      .then(data => sendResponse({ success: true, data }))
-      .catch(err => sendResponse({ success: false, error: err.message }));
+    (async () => {
+      try {
+        if (message.filename && String(message.filename).trim()) {
+          await fetch(`${PHY_API}/api/downloads/${message.download_id}/move-rename`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ new_filename: String(message.filename).trim() })
+          }).catch(() => {});
+        }
+        const res = await fetch(`${PHY_API}/api/downloads/${message.download_id}/resume`, { method: "POST" });
+        const data = await res.json();
+        sendResponse({ success: true, data });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
     return true;
   }
 

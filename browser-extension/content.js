@@ -39,7 +39,7 @@ function getTrayStack() {
   return stack;
 }
 
-function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBridgeUrl = null, bridgeTried = false) {
+function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBridgeUrl = null, bridgeTried = false, waitConfirm = false, sourceUrl = "") {
   // If this exact downloadId already has a dialog, replace it; otherwise minimize any open dialog to tray
   if (activeDownloadDialogs.has(downloadId)) {
     activeDownloadDialogs.get(downloadId).closePopup();
@@ -52,16 +52,18 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
   activePopupDownloadId = downloadId;
   let isPaused = false;
   let localInterval = null;
+  let awaitingConfirm = Boolean(waitConfirm);
 
   const popup = document.createElement("div");
   popup.className = "idm-popup-overlay";
   const safeTitle = escapeHtml(title || "Video");
   const safeQuality = escapeHtml(qualityLabel || "");
+  const safeSource = escapeHtml(sourceUrl || "");
   popup.innerHTML = `
     <div class="idm-popup-header">
       <div class="idm-popup-title">
         <img src="${chrome.runtime.getURL("icons/icon32.png")}" width="16" height="16" alt="" style="display:block;flex-shrink:0;object-fit:contain;">
-        <span>Phy Download Manager - Progress</span>
+        <span class="idm-popup-header-label">${awaitingConfirm ? "Phy Download Manager - Konfirmasi Unduhan" : "Phy Download Manager - Progress"}</span>
       </div>
       <div class="idm-popup-header-btns">
         <button class="idm-popup-min" title="Minimize ke Tray">&minus;</button>
@@ -70,9 +72,13 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
     </div>
     <div class="idm-popup-body">
       <div class="idm-popup-fileinfo">
-        <div class="idm-popup-filename" title="${safeTitle}">${safeTitle}</div>
+        <div class="idm-popup-filename" title="${safeTitle}" style="${awaitingConfirm ? "display:none;" : ""}">${safeTitle}</div>
+        <div class="idm-confirm-box" style="${awaitingConfirm ? "display:flex;flex-direction:column;gap:6px;margin-bottom:6px;" : "display:none;"}">
+          <input type="text" class="idm-confirm-filename" value="${safeTitle}" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:12px;box-sizing:border-box;">
+          ${safeSource ? `<div style="font-size:10.5px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${safeSource}">${safeSource}</div>` : ""}
+        </div>
         <div class="idm-popup-statusline">
-          <span class="idm-popup-status">Menghubungkan...</span>
+          <span class="idm-popup-status">${awaitingConfirm ? "Menunggu klik Mulai Unduh..." : "Menghubungkan..."}</span>
           <span class="idm-popup-percent" style="font-weight: 700; color: #2563eb;">0%</span>
         </div>
       </div>
@@ -99,11 +105,13 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
       </div>
     </div>
     <div class="idm-popup-footer">
-      <button class="idm-btn warning idm-btn-pause">Pause</button>
-      <button class="idm-btn danger idm-btn-stop">Stop</button>
+      <button class="idm-btn primary idm-btn-start-confirm" style="${awaitingConfirm ? "display:inline-block;" : "display:none;"}">⬇ Mulai Unduh</button>
+      <button class="idm-btn danger idm-btn-cancel-confirm" style="${awaitingConfirm ? "display:inline-block;" : "display:none;"}">Batal</button>
+      <button class="idm-btn warning idm-btn-pause" style="${awaitingConfirm ? "display:none;" : ""}">Pause</button>
+      <button class="idm-btn danger idm-btn-stop" style="${awaitingConfirm ? "display:none;" : ""}">Stop</button>
       <button class="idm-btn idm-btn-play" style="display: none;">▶ Jalankan / Buka</button>
       <button class="idm-btn idm-btn-folder" style="display: none;">📂 Buka Folder</button>
-      <button class="idm-btn primary idm-btn-close">Tutup</button>
+      <button class="idm-btn primary idm-btn-close" style="${awaitingConfirm ? "display:none;" : ""}">Tutup</button>
     </div>
   `;
 
@@ -133,6 +141,12 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
   const btnCloseFooter = popup.querySelector(".idm-btn-close");
   const btnPause = popup.querySelector(".idm-btn-pause");
   const btnStop = popup.querySelector(".idm-btn-stop");
+  const btnStartConfirm = popup.querySelector(".idm-btn-start-confirm");
+  const btnCancelConfirm = popup.querySelector(".idm-btn-cancel-confirm");
+  const confirmBox = popup.querySelector(".idm-confirm-box");
+  const confirmFilenameInput = popup.querySelector(".idm-confirm-filename");
+  const headerLabelEl = popup.querySelector(".idm-popup-header-label");
+  const filenameDisplayEl = popup.querySelector(".idm-popup-filename");
   const btnPlayFile = popup.querySelector(".idm-btn-play");
   const btnOpenFolder = popup.querySelector(".idm-btn-folder");
   const popupHeader = popup.querySelector(".idm-popup-header");
@@ -191,8 +205,52 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
 
   btnMin.onclick = (e) => { e.stopPropagation(); minimizeToTray(); };
   tray.onclick = (e) => { e.stopPropagation(); restoreFromTray(); };
-  btnClose.onclick = (e) => { e.stopPropagation(); closePopup(); };
+  btnClose.onclick = (e) => {
+    e.stopPropagation();
+    if (awaitingConfirm) {
+      chrome.runtime.sendMessage({ type: "STOP_DOWNLOAD", download_id: downloadId }, () => closePopup());
+    } else {
+      closePopup();
+    }
+  };
   btnCloseFooter.onclick = (e) => { e.stopPropagation(); closePopup(); };
+
+  if (btnCancelConfirm) {
+    btnCancelConfirm.onclick = (e) => {
+      e.stopPropagation();
+      btnCancelConfirm.disabled = true;
+      chrome.runtime.sendMessage({ type: "STOP_DOWNLOAD", download_id: downloadId }, () => closePopup());
+    };
+  }
+
+  if (btnStartConfirm) {
+    btnStartConfirm.onclick = (e) => {
+      e.stopPropagation();
+      btnStartConfirm.disabled = true;
+      if (btnCancelConfirm) btnCancelConfirm.disabled = true;
+      const chosenName = confirmFilenameInput ? confirmFilenameInput.value.trim() : "";
+      chrome.runtime.sendMessage({
+        type: "RESUME_DOWNLOAD",
+        download_id: downloadId,
+        filename: chosenName
+      }, () => {
+        awaitingConfirm = false;
+        if (headerLabelEl) headerLabelEl.textContent = "Phy Download Manager - Progress";
+        if (confirmBox) confirmBox.style.display = "none";
+        if (filenameDisplayEl) {
+          if (chosenName) filenameDisplayEl.textContent = chosenName;
+          filenameDisplayEl.style.display = "block";
+        }
+        btnStartConfirm.style.display = "none";
+        if (btnCancelConfirm) btnCancelConfirm.style.display = "none";
+        if (btnPause) btnPause.style.display = "inline-block";
+        if (btnStop) btnStop.style.display = "inline-block";
+        if (btnCloseFooter) btnCloseFooter.style.display = "inline-block";
+        if (statusEl) statusEl.textContent = "Memulai unduhan...";
+        startPolling();
+      });
+    };
+  }
 
   btnPause.onclick = (e) => {
     e.stopPropagation();
@@ -218,7 +276,9 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
         }
         if (fillEl) fillEl.classList.remove("paused");
         if (trayFill) trayFill.classList.remove("paused");
-        startPolling();
+        if (!awaitingConfirm) {
+    startPolling();
+  }
       });
     }
   };
@@ -413,7 +473,9 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
     }
   }, 800);
   }
-  startPolling();
+  if (!awaitingConfirm) {
+    startPolling();
+  }
 }
 
 // ============================================
@@ -1520,7 +1582,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     showDownloadProgressPopup(
       message.download_id,
       message.title || document.title || "File Download",
-      message.quality || "Direct"
+      message.quality || "Direct",
+      null,
+      false,
+      Boolean(message.wait_confirm),
+      message.source_url || ""
     );
     sendResponse({ success: true });
     return false;

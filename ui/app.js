@@ -353,7 +353,12 @@ function handleWsMessage(msg) {
     const completedId = msg.type === "completed" ? msg.download_id : null;
     loadDownloads().then(() => {
       if (newItemId && showProgressWindowSetting && !document.querySelector(".modal-overlay.show")) {
-        openDetailModal(newItemId);
+        const addedItem = downloads.find((d) => d.id === newItemId);
+        if (addedItem && addedItem.status === "paused") {
+          showConfirmDownloadDialog(addedItem);
+        } else {
+          openDetailModal(newItemId);
+        }
       }
       if (completedId) {
         if (currentDetailId === completedId) {
@@ -888,6 +893,49 @@ function showCompleteDialog(id) {
     actionOpenFolder(item.id);
   };
   openModal("modalComplete");
+}
+
+function showConfirmDownloadDialog(item) {
+  const inputName = document.getElementById("confirmDownloadFilename");
+  const elUrl = document.getElementById("confirmDownloadUrl");
+  const elDir = document.getElementById("confirmDownloadDir");
+  const btnStart = document.getElementById("btnConfirmStart");
+  const btnCancel = document.getElementById("btnConfirmCancel");
+  const btnCloseX = document.getElementById("btnConfirmCloseX");
+  if (!inputName || !btnStart || !btnCancel) return;
+
+  inputName.value = item.filename || "";
+  if (elUrl) elUrl.textContent = item.url || "-";
+  if (elDir) elDir.textContent = item.save_directory || "-";
+
+  const cancelItem = async () => {
+    closeModal("modalConfirmDownload");
+    await fetch(`/api/downloads/${item.id}/delete?delete_file=true`, { method: "POST" }).catch(() => {});
+    loadDownloads();
+  };
+
+  if (btnCloseX) btnCloseX.onclick = cancelItem;
+  btnCancel.onclick = cancelItem;
+  btnStart.onclick = async () => {
+    const newName = inputName.value.trim();
+    btnStart.disabled = true;
+    try {
+      if (newName && newName !== item.filename) {
+        await fetch(`/api/downloads/${item.id}/move-rename`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ new_filename: newName })
+        }).catch(() => {});
+      }
+      await fetch(`/api/downloads/${item.id}/resume`, { method: "POST" });
+      closeModal("modalConfirmDownload");
+      await loadDownloads();
+      openDetailModal(item.id);
+    } finally {
+      btnStart.disabled = false;
+    }
+  };
+  openModal("modalConfirmDownload");
 }
 
 function drawSpeedChart(history) {
