@@ -101,7 +101,8 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
     <div class="idm-popup-footer">
       <button class="idm-btn warning idm-btn-pause">Pause</button>
       <button class="idm-btn danger idm-btn-stop">Stop</button>
-      <button class="idm-btn idm-btn-play" style="display: none;">Play</button>
+      <button class="idm-btn idm-btn-play" style="display: none;">▶ Jalankan / Buka</button>
+      <button class="idm-btn idm-btn-folder" style="display: none;">📂 Buka Folder</button>
       <button class="idm-btn primary idm-btn-close">Tutup</button>
     </div>
   `;
@@ -133,6 +134,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
   const btnPause = popup.querySelector(".idm-btn-pause");
   const btnStop = popup.querySelector(".idm-btn-stop");
   const btnPlayFile = popup.querySelector(".idm-btn-play");
+  const btnOpenFolder = popup.querySelector(".idm-btn-folder");
   const popupHeader = popup.querySelector(".idm-popup-header");
 
   // Make progress dialog draggable by its header
@@ -238,6 +240,15 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
     } catch (err) {}
   };
 
+  if (btnOpenFolder) {
+    btnOpenFolder.onclick = (e) => {
+      e.stopPropagation();
+      try {
+        chrome.runtime.sendMessage({ type: "OPEN_FOLDER", download_id: downloadId });
+      } catch (err) {}
+    };
+  }
+
   // Poll progress every 800ms
   function startPolling() {
     if (localInterval) clearInterval(localInterval);
@@ -332,6 +343,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
           if (btnPause) btnPause.style.display = "none";
           if (btnStop) btnStop.style.display = "none";
           if (btnPlayFile) btnPlayFile.style.display = "inline-block";
+          if (btnOpenFolder) btnOpenFolder.style.display = "inline-block";
           clearInterval(localInterval);
         } else if (item.status === "paused") {
           isPaused = true;

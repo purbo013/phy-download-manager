@@ -51,6 +51,8 @@ DEFAULT_SETTINGS = {
     "auto_categorize": "true",
     "action_on_complete": "none", # none, shutdown, sleep, exit
     "notify_on_complete": "true",
+    "show_progress_window": "true",
+    "notify_mode": "dialog",
     "listen_port": "9614"
 }
 

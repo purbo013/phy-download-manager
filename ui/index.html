@@ -342,8 +342,39 @@
           </div>
         </div>
       </div>
-      <div class="modal-footer">
+      <div class="modal-footer" style="justify-content: space-between;">
+        <div style="display: flex; gap: 8px;">
+          <button class="btn" id="btnDetailOpenFile" style="display: none;">▶ Jalankan / Buka</button>
+          <button class="btn" id="btnDetailOpenFolder" style="display: none;">📂 Buka Folder</button>
+        </div>
         <button class="btn primary" onclick="closeModal('modalDetail')">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Download Complete Dialog (IDM Style) -->
+  <div class="modal-overlay" id="modalComplete">
+    <div class="modal" style="width: 480px;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+          <span>Unduhan Selesai</span>
+        </div>
+        <button class="modal-close" onclick="closeModal('modalComplete')">&times;</button>
+      </div>
+      <div class="modal-body" style="gap: 10px;">
+        <div style="font-size: 0.85rem; font-weight: 600; color: var(--text-main); word-break: break-word;" id="completeFilename">-</div>
+        <div style="font-size: 0.78rem; color: var(--text-muted); background: var(--bg-main); padding: 10px; border-radius: 8px; border: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px;">
+          <div><strong>Ukuran:</strong> <span id="completeSize">-</span></div>
+          <div style="word-break: break-all;"><strong>Lokasi:</strong> <span id="completePath">-</span></div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <div style="display: flex; gap: 8px;">
+          <button class="btn primary" id="btnCompleteOpenFile">▶ Jalankan / Buka</button>
+          <button class="btn" id="btnCompleteOpenFolder">📂 Buka Folder</button>
+        </div>
+        <button class="btn" onclick="closeModal('modalComplete')">Tutup</button>
       </div>
     </div>
   </div>
@@ -478,8 +509,8 @@
             <div class="settings-section-title">COMPLETION</div>
             <div class="settings-card">
               <div style="padding: 12px 14px;">
-                <div class="settings-label">Notify me with</div>
-                <div class="settings-desc" style="margin-bottom: 10px;">Ditampilkan setelah unduhan selesai.</div>
+                <div class="settings-label">Show dialog after finish / Notify me with</div>
+                <div class="settings-desc" style="margin-bottom: 10px;">Pilih apakah menampilkan dialog selesai (dengan tombol Jalankan &amp; Buka Folder), notifikasi, atau nonaktif.</div>
                 <div class="option-cards" id="cfgNotifyModeCards">
                   <button type="button" class="option-card" data-notify-mode="dialog">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line></svg>

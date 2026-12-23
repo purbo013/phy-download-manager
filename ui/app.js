@@ -7,6 +7,7 @@ let ws = null;
 let probeResultData = null;
 let searchQuery = "";
 let notifyOnComplete = true;
+let notifyModeSetting = "notification";
 let showProgressWindowSetting = true;
 let doubleClickAction = localStorage.getItem("phy_dblclick") || "open";
 let contextTargetId = null;
@@ -349,9 +350,19 @@ function handleWsMessage(msg) {
       notifyDownloadComplete(msg.filename);
     }
     const newItemId = msg.type === "item_added" ? (msg.download_id || (msg.item && msg.item.id)) : null;
+    const completedId = msg.type === "completed" ? msg.download_id : null;
     loadDownloads().then(() => {
       if (newItemId && showProgressWindowSetting && !document.querySelector(".modal-overlay.show")) {
         openDetailModal(newItemId);
+      }
+      if (completedId) {
+        if (currentDetailId === completedId) {
+          const doneItem = downloads.find((d) => d.id === completedId);
+          if (doneItem) updateDetailModal(doneItem);
+        }
+        if (notifyModeSetting === "dialog") {
+          showCompleteDialog(completedId);
+        }
       }
     });
   } else if (msg.type === "play_media") {
@@ -839,6 +850,44 @@ function updateDetailModal(item) {
 
   // Draw Speed Graph
   drawSpeedChart(item.speed_history || []);
+
+  // Show Open/Run & Open Folder buttons in detail modal when completed
+  const btnDetFile = document.getElementById("btnDetailOpenFile");
+  const btnDetFolder = document.getElementById("btnDetailOpenFolder");
+  if (btnDetFile && btnDetFolder) {
+    const isDone = item.status === "completed";
+    btnDetFile.style.display = isDone ? "inline-flex" : "none";
+    btnDetFolder.style.display = isDone ? "inline-flex" : "none";
+    if (isDone) {
+      btnDetFile.onclick = () => actionOpenFile(item.id);
+      btnDetFolder.onclick = () => actionOpenFolder(item.id);
+    }
+  }
+}
+
+function showCompleteDialog(id) {
+  const item = downloads.find((d) => d.id === id);
+  if (!item) return;
+  const elName = document.getElementById("completeFilename");
+  const elSize = document.getElementById("completeSize");
+  const elPath = document.getElementById("completePath");
+  const btnFile = document.getElementById("btnCompleteOpenFile");
+  const btnFolder = document.getElementById("btnCompleteOpenFolder");
+  if (!elName || !btnFile || !btnFolder) return;
+
+  elName.textContent = item.filename || "-";
+  elSize.textContent = formatBytes(item.total_bytes || item.downloaded_bytes || 0);
+  elPath.textContent = item.save_directory ? `${item.save_directory}\\${item.filename}` : (item.filename || "-");
+
+  btnFile.onclick = () => {
+    closeModal("modalComplete");
+    actionOpenFile(item.id);
+  };
+  btnFolder.onclick = () => {
+    closeModal("modalComplete");
+    actionOpenFolder(item.id);
+  };
+  openModal("modalComplete");
 }
 
 function drawSpeedChart(history) {
@@ -909,11 +958,14 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Load initial notification preference
+  // Load initial notification & progress window preferences
   fetch("/api/settings")
     .then((r) => r.json())
     .then((cfg) => {
-      notifyOnComplete = cfg.notify_on_complete !== "false";
+      showProgressWindowSetting = cfg.show_progress_window !== "false";
+      const fallbackNotify = cfg.notify_on_complete === "false" ? "none" : "notification";
+      notifyModeSetting = cfg.notify_mode || fallbackNotify;
+      notifyOnComplete = notifyModeSetting !== "none";
     })
     .catch(() => {});
 
@@ -1507,7 +1559,8 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("cfgStartImmediately").checked = cfg.start_immediately === "true";
     document.getElementById("cfgOverwriteExisting").checked = cfg.overwrite_existing === "true";
     const fallbackNotify = cfg.notify_on_complete === "false" ? "none" : "notification";
-    setNotifyModeUI(cfg.notify_mode || fallbackNotify);
+    notifyModeSetting = cfg.notify_mode || fallbackNotify;
+    setNotifyModeUI(notifyModeSetting);
 
     // Downloads
     const limitVal = parseInt(cfg.speed_limit_kbps || "0", 10);
@@ -1558,6 +1611,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const limitEnabled = document.getElementById("cfgLimitSpeedEnabled").checked;
     const speedTyped = document.getElementById("cfgSpeedLimit").value || "500";
     const notifyChecked = settingsNotifyMode !== "none";
+    notifyModeSetting = settingsNotifyMode;
     notifyOnComplete = notifyChecked;
     showProgressWindowSetting = document.getElementById("cfgShowProgressWindow").checked;
     if (notifyChecked && "Notification" in window && Notification.permission === "default") {
