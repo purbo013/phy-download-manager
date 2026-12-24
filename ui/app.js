@@ -352,11 +352,9 @@ function handleWsMessage(msg) {
     const newItemId = msg.type === "item_added" ? (msg.download_id || (msg.item && msg.item.id)) : null;
     const completedId = msg.type === "completed" ? msg.download_id : null;
     loadDownloads().then(() => {
-      if (newItemId && showProgressWindowSetting && !document.querySelector(".modal-overlay.show")) {
+      if (newItemId && showProgressWindowSetting && !document.hidden && !document.querySelector(".modal-overlay.open, .modal-overlay.show")) {
         const addedItem = downloads.find((d) => d.id === newItemId);
-        if (addedItem && addedItem.status === "paused") {
-          showConfirmDownloadDialog(addedItem);
-        } else {
+        if (addedItem && addedItem.status !== "paused") {
           openDetailModal(newItemId);
         }
       }

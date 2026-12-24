@@ -243,6 +243,23 @@ async def add_download_from_browser(req: BrowserAddReq):
         auto_start=start_now
     )
     rec = await db.get_download(d_id)
+    show_popup = settings.get("show_progress_window", "true") == "true"
+    if show_popup or not start_now:
+        popup_cb = getattr(app.state, "show_popup_cb", None)
+        if callable(popup_cb):
+            try:
+                popup_cb("confirm" if not start_now else "progress", d_id)
+            except Exception:
+                pass
+        else:
+            show_cb = getattr(app.state, "show_window_cb", None)
+            if callable(show_cb):
+                try:
+                    show_cb(keep_topmost=True)
+                except TypeError:
+                    show_cb()
+                except Exception:
+                    pass
     return {
         "status": "success",
         "id": d_id,
@@ -947,6 +964,18 @@ async def add_client_log(req: ClientLogReq):
 
 
 # Updater Endpoints
+@app.post("/api/popup/hide")
+async def hide_popup_window_api():
+    hide_cb = getattr(app.state, "hide_popup_cb", None)
+    if callable(hide_cb):
+        try:
+            hide_cb()
+            return {"success": True}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+    return {"success": False}
+
+
 @app.post("/api/window/show")
 async def show_desktop_window():
     show_cb = getattr(app.state, "show_window_cb", None)
@@ -954,6 +983,33 @@ async def show_desktop_window():
         try:
             show_cb()
             return {"success": True}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+    return {"success": False}
+
+
+@app.post("/api/window/topmost")
+async def set_desktop_window_topmost(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    topmost = bool(body.get("topmost", False))
+    if topmost:
+        show_cb = getattr(app.state, "show_window_cb", None)
+        if callable(show_cb):
+            try:
+                show_cb(keep_topmost=True)
+                return {"success": True, "topmost": True}
+            except TypeError:
+                show_cb()
+            except Exception:
+                pass
+    top_cb = getattr(app.state, "set_topmost_cb", None)
+    if callable(top_cb):
+        try:
+            top_cb(topmost)
+            return {"success": True, "topmost": topmost}
         except Exception as e:
             return {"success": False, "error": str(e)}
     return {"success": False}

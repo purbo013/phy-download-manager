@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Phy Download Popup</title>
+  <link rel="icon" type="image/png" href="/static/icon.png">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      overflow: hidden;
+      user-select: none;
+    }
+    .popup-shell {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(180deg, #162033 0%, #0f172a 100%);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .popup-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      background: rgba(15, 23, 42, 0.65);
+      cursor: move;
+      -webkit-app-region: drag;
+    }
+    .popup-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+    .popup-title img {
+      width: 18px;
+      height: 18px;
+      object-fit: contain;
+    }
+    .btn-close-x {
+      width: 26px;
+      height: 26px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      -webkit-app-region: no-drag;
+    }
+    .btn-close-x:hover {
+      background: rgba(148, 163, 184, 0.15);
+      color: #f8fafc;
+    }
+    .popup-body {
+      flex: 1;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow: hidden;
+    }
+    .field-label {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 5px;
+      display: block;
+    }
+    .text-input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: #0b1322;
+      color: #f8fafc;
+      font-size: 13px;
+      outline: none;
+      user-select: text;
+    }
+    .text-input:focus {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+    }
+    .info-box {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      background: rgba(11, 19, 34, 0.72);
+      font-size: 11.5px;
+      color: #94a3b8;
+      line-height: 1.55;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .info-row {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .info-row strong {
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+    .progress-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .progress-bar-bg {
+      width: 100%;
+      height: 10px;
+      border-radius: 9999px;
+      background: #0b1322;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #2563eb 0%, #38bdf8 100%);
+      transition: width 0.2s ease;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      background: rgba(11, 19, 34, 0.72);
+      font-size: 12px;
+    }
+    .stat-label {
+      color: #94a3b8;
+      font-size: 11px;
+    }
+    .stat-val {
+      color: #f8fafc;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .popup-footer {
+      padding: 12px 16px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.55);
+    }
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: #1d4ed8;
+    }
+    .btn-danger-outline {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.3);
+      color: #f87171;
+    }
+    .btn-danger-outline:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.22);
+    }
+    .btn-secondary {
+      background: rgba(148, 163, 184, 0.14);
+      border-color: rgba(148, 163, 184, 0.22);
+      color: #e2e8f0;
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(148, 163, 184, 0.24);
+    }
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="popup-shell">
+    <div class="popup-header">
+      <div class="popup-title">
+        <img src="/static/icon.png" alt="Phy DM">
+        <span id="popupHeaderTitle">Unduhan Terdeteksi</span>
+      </div>
+      <button class="btn-close-x" id="btnCloseX" title="Tutup">&times;</button>
+    </div>
+
+    <!-- View 1: Confirm Download -->
+    <div id="viewConfirm" class="popup-body">
+      <div>
+        <label class="field-label" for="confirmFilename">Nama File</label>
+        <input type="text" id="confirmFilename" class="text-input" placeholder="nama_file.ext">
+      </div>
+      <div class="info-box">
+        <div class="info-row"><strong>URL:</strong> <span id="confirmUrl">-</span></div>
+        <div class="info-row"><strong>Simpan ke:</strong> <span id="confirmDir">-</span></div>
+      </div>
+    </div>
+
+    <!-- View 2: Progress -->
+    <div id="viewProgress" class="popup-body hidden">
+      <div class="progress-name" id="progFilename">-</div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" id="progBar"></div>
+      </div>
+      <div class="stats-grid">
+        <div>
+          <div class="stat-label">Progres / Ukuran</div>
+          <div class="stat-val" id="progSize">0%</div>
+        </div>
+        <div>
+          <div class="stat-label">Kecepatan</div>
+          <div class="stat-val" id="progSpeed">-</div>
+        </div>
+        <div>
+          <div class="stat-label">Status</div>
+          <div class="stat-val" id="progStatus">Menghubungkan...</div>
+        </div>
+        <div>
+          <div class="stat-label">Sisa Waktu (ETA)</div>
+          <div class="stat-val" id="progEta">-</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- View 3: Complete -->
+    <div id="viewComplete" class="popup-body hidden">
+      <div class="progress-name" id="compFilename">-</div>
+      <div class="info-box">
+        <div class="info-row"><strong>Status:</strong> Unduhan selesai</div>
+        <div class="info-row"><strong>Lokasi:</strong> <span id="compPath">-</span></div>
+      </div>
+    </div>
+
+    <!-- Footer Confirm -->
+    <div id="footerConfirm" class="popup-footer">
+      <button class="btn btn-danger-outline" id="btnCancelConfirm">Batal</button>
+      <button class="btn btn-primary" id="btnStartConfirm">&#8595; Mulai Unduh</button>
+    </div>
+
+    <!-- Footer Progress -->
+    <div id="footerProgress" class="popup-footer hidden">
+      <button class="btn btn-secondary" id="btnTogglePause">Jeda</button>
+      <button class="btn btn-primary" id="btnHideProgress">Tutup</button>
+    </div>
+
+    <!-- Footer Complete -->
+    <div id="footerComplete" class="popup-footer hidden">
+      <div class="btn-group">
+        <button class="btn btn-secondary" id="btnOpenFolder">Buka Folder</button>
+        <button class="btn btn-primary" id="btnOpenFile">Buka File</button>
+      </div>
+      <button class="btn btn-secondary" id="btnCloseComplete">Tutup</button>
+    </div>
+  </div>
+
+  <script>
+    let currentMode = "confirm";
+    let currentId = null;
+    let currentItem = null;
+    let ws = null;
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return "0 B";
+      const units = ["B", "KB", "MB", "GB", "TB"];
+      const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+      return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
+    }
+
+    function formatSpeed(bps) {
+      if (!bps || bps <= 0) return "0 B/s";
+      return `${formatBytes(bps)}/s`;
+    }
+
+    function formatEta(sec) {
+      if (!sec || sec <= 0 || !isFinite(sec)) return "-";
+      const s = Math.floor(sec);
+      if (s < 60) return `${s} dtk`;
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      if (m < 60) return `${m} mnt ${r} dtk`;
+      const h = Math.floor(m / 60);
+      return `${h} jam ${m % 60} mnt`;
+    }
+
+    function setView(mode) {
+      currentMode = mode;
+      document.getElementById("viewConfirm").classList.toggle("hidden", mode !== "confirm");
+      document.getElementById("footerConfirm").classList.toggle("hidden", mode !== "confirm");
+      document.getElementById("viewProgress").classList.toggle("hidden", mode !== "progress");
+      document.getElementById("footerProgress").classList.toggle("hidden", mode !== "progress");
+      document.getElementById("viewComplete").classList.toggle("hidden", mode !== "complete");
+      document.getElementById("footerComplete").classList.toggle("hidden", mode !== "complete");
+
+      const titles = {
+        confirm: "Unduhan Terdeteksi",
+        progress: "Mengunduh File",
+        complete: "Unduhan Selesai"
+      };
+      document.getElementById("popupHeaderTitle").textContent = titles[mode] || "Phy Download Manager";
+    }
+
+    async function hidePopupWindow() {
+      await fetch("/api/popup/hide", { method: "POST" }).catch(() => {});
+    }
+
+    async function fetchItem(id) {
+      const res = await fetch("/api/downloads");
+      const list = await res.json();
+      return list.find((d) => d.id === id) || null;
+    }
+
+    function renderProgress(data) {
+      const total = Number(data.total_bytes || 0);
+      const downloaded = Number(data.downloaded_bytes || 0);
+      const speed = Number(data.speed_bps || 0);
+      const pct = total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : 0;
+
+      document.getElementById("progFilename").textContent = data.filename || (currentItem && currentItem.filename) || "-";
+      document.getElementById("progBar").style.width = `${pct}%`;
+      document.getElementById("progSize").textContent = total > 0
+        ? `${pct}% (${formatBytes(downloaded)} / ${formatBytes(total)})`
+        : formatBytes(downloaded);
+      document.getElementById("progSpeed").textContent = formatSpeed(speed);
+      const st = data.status || "downloading";
+      document.getElementById("progStatus").textContent = st === "paused" ? "Dijeda" : (st === "completed" ? "Selesai" : "Mengunduh...");
+      document.getElementById("btnTogglePause").textContent = st === "paused" ? "Lanjutkan" : "Jeda";
+
+      const eta = speed > 0 && total > downloaded ? (total - downloaded) / speed : 0;
+      document.getElementById("progEta").textContent = formatEta(eta);
+    }
+
+    window.openPopupMode = async function(mode, downloadId) {
+      currentId = downloadId;
+      const item = await fetchItem(downloadId).catch(() => null);
+      currentItem = item;
+      if (!item) {
+        await hidePopupWindow();
+        return;
+      }
+
+      if (mode === "confirm") {
+        setView("confirm");
+        const input = document.getElementById("confirmFilename");
+        input.value = item.filename || "";
+        document.getElementById("confirmUrl").textContent = item.url || "-";
+        document.getElementById("confirmDir").textContent = item.save_directory || "-";
+        setTimeout(() => input.focus(), 50);
+      } else if (mode === "progress") {
+        setView("progress");
+        renderProgress(item);
+      } else if (mode === "complete") {
+        setView("complete");
+        document.getElementById("compFilename").textContent = item.filename || "-";
+        document.getElementById("compPath").textContent = item.save_directory
+          ? `${item.save_directory}\\${item.filename}`
+          : (item.filename || "-");
+      }
+    };
+
+    document.getElementById("btnCloseX").onclick = async () => {
+      if (currentMode === "confirm" && currentId) {
+        await fetch(`/api/downloads/${currentId}/delete?delete_file=true`, { method: "POST" }).catch(() => {});
+      }
+      await hidePopupWindow();
+    };
+
+    document.getElementById("btnCancelConfirm").onclick = async () => {
+      if (currentId) {
+        await fetch(`/api/downloads/${currentId}/delete?delete_file=true`, { method: "POST" }).catch(() => {});
+      }
+      await hidePopupWindow();
+    };
+
+    document.getElementById("btnStartConfirm").onclick = async () => {
+      if (!currentId || !currentItem) return;
+      const btn = document.getElementById("btnStartConfirm");
+      const newName = document.getElementById("confirmFilename").value.trim();
+      btn.disabled = true;
+      try {
+        if (newName && newName !== currentItem.filename) {
+          await fetch(`/api/downloads/${currentId}/move-rename`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ new_filename: newName })
+          }).catch(() => {});
+          currentItem.filename = newName;
+        }
+        await fetch(`/api/downloads/${currentId}/resume`, { method: "POST" });
+        setView("progress");
+        renderProgress({ ...currentItem, status: "downloading" });
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    document.getElementById("btnTogglePause").onclick = async () => {
+      if (!currentId) return;
+      const isPaused = document.getElementById("btnTogglePause").textContent === "Lanjutkan";
+      const ep = isPaused ? "resume" : "pause";
+      await fetch(`/api/downloads/${currentId}/${ep}`, { method: "POST" }).catch(() => {});
+      const item = await fetchItem(currentId).catch(() => null);
+      if (item) {
+        currentItem = item;
+        renderProgress(item);
+      }
+    };
+
+    document.getElementById("btnHideProgress").onclick = hidePopupWindow;
+    document.getElementById("btnCloseComplete").onclick = hidePopupWindow;
+
+    document.getElementById("btnOpenFile").onclick = async () => {
+      if (currentId) await fetch(`/api/downloads/${currentId}/open-file`, { method: "POST" }).catch(() => {});
+      await hidePopupWindow();
+    };
+
+    document.getElementById("btnOpenFolder").onclick = async () => {
+      if (currentId) await fetch(`/api/downloads/${currentId}/open-folder`, { method: "POST" }).catch(() => {});
+      await hidePopupWindow();
+    };
+
+    function connectWs() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws`);
+      ws.onmessage = async (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "progress" && msg.download_id === currentId && currentMode === "progress") {
+            renderProgress(msg);
+          } else if (msg.type === "completed" && msg.download_id === currentId && currentMode === "progress") {
+            await window.openPopupMode("complete", currentId);
+          } else if (msg.type === "error" && msg.download_id === currentId && currentMode === "progress") {
+            document.getElementById("progStatus").textContent = "Gagal";
+          }
+        } catch (_) {}
+      };
+      ws.onclose = () => setTimeout(connectWs, 1500);
+    }
+    connectWs();
+  </script>
+</body>
+</html>

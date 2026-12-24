@@ -185,7 +185,116 @@ def run_standalone_desktop(url: str, port: int):
                 _apply_window_icon()
         threading.Thread(target=_worker, daemon=True).start()
 
-    def show_main_window():
+    def _get_main_hwnd():
+        if os.name != "nt":
+            return None
+        try:
+            import ctypes
+            from ctypes import wintypes
+            user32 = ctypes.windll.user32
+            current_pid = os.getpid()
+            found = []
+
+            @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+            def _cb(hwnd, lparam):
+                pid = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value == current_pid and user32.GetWindowTextLengthW(hwnd) > 0:
+                    found.append(hwnd)
+                return True
+
+            user32.EnumWindows(_cb, 0)
+            if found:
+                return found[0]
+            return user32.FindWindowW(None, "Phy Download Manager")
+        except Exception:
+            return None
+
+    def set_window_topmost(topmost: bool):
+        win = window_ref.get("win")
+        if win is not None:
+            try:
+                win.on_top = bool(topmost)
+            except Exception:
+                pass
+        if os.name == "nt":
+            try:
+                import ctypes
+                user32 = ctypes.windll.user32
+                hwnd = _get_main_hwnd()
+                if hwnd:
+                    insert_after = -1 if topmost else -2  # HWND_TOPMOST : HWND_NOTOPMOST
+                    flags = 0x0001 | 0x0002 | (0x0040 if topmost else 0x0010)  # SWP_NOSIZE | SWP_NOMOVE | (SWP_SHOWWINDOW : SWP_NOACTIVATE)
+                    user32.SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, flags)
+            except Exception:
+                pass
+
+    popup_ref = {"win": None}
+
+    def _focus_hwnd_topmost(hwnd, keep_topmost: bool = True):
+        if not hwnd or os.name != "nt":
+            return
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            kernel32 = ctypes.windll.kernel32
+            fg_hwnd = user32.GetForegroundWindow()
+            fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
+            cur_tid = kernel32.GetCurrentThreadId()
+            attached = False
+            if fg_tid and fg_tid != cur_tid:
+                attached = bool(user32.AttachThreadInput(fg_tid, cur_tid, True))
+            try:
+                user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                insert_after = -1 if keep_topmost else -2
+                user32.SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)
+                user32.SetForegroundWindow(hwnd)
+                user32.BringWindowToTop(hwnd)
+            finally:
+                if attached:
+                    user32.AttachThreadInput(fg_tid, cur_tid, False)
+        except Exception:
+            pass
+
+    def show_popup_window(mode: str, download_id: str):
+        pwin = popup_ref.get("win")
+        if pwin is None:
+            return
+        try:
+            import json as _json
+            if os.name == "nt":
+                import ctypes
+                user32 = ctypes.windll.user32
+                sw = user32.GetSystemMetrics(0)
+                sh = user32.GetSystemMetrics(1)
+                px = max(0, (sw - 470) // 2)
+                py = max(0, (sh - 330) // 2)
+                try:
+                    pwin.move(px, py)
+                except Exception:
+                    pass
+            try:
+                pwin.evaluate_js(f"window.openPopupMode({_json.dumps(mode)}, {_json.dumps(download_id)})")
+            except Exception:
+                pass
+            pwin.show()
+            pwin.on_top = True
+            if os.name == "nt":
+                import ctypes
+                hwnd = ctypes.windll.user32.FindWindowW(None, "Phy Download Popup")
+                _focus_hwnd_topmost(hwnd, keep_topmost=True)
+        except Exception as e:
+            log_error("Main", f"show_popup_window error: {e}", exc=e)
+
+    def hide_popup_window():
+        pwin = popup_ref.get("win")
+        if pwin is not None:
+            try:
+                pwin.hide()
+            except Exception:
+                pass
+
+    def show_main_window(keep_topmost: bool = False):
         win = window_ref.get("win")
         if win is not None:
             try:
@@ -196,25 +305,30 @@ def run_standalone_desktop(url: str, port: int):
                 if os.name == "nt":
                     import ctypes
                     user32 = ctypes.windll.user32
-                    hwnd = user32.FindWindowW(None, "Phy Download Manager")
+                    kernel32 = ctypes.windll.kernel32
+                    hwnd = _get_main_hwnd()
                     if hwnd:
-                        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-                        user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002)  # HWND_TOPMOST
-                        user32.SetForegroundWindow(hwnd)
-                        user32.BringWindowToTop(hwnd)
+                        fg_hwnd = user32.GetForegroundWindow()
+                        fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
+                        cur_tid = kernel32.GetCurrentThreadId()
+                        attached = False
+                        if fg_tid and fg_tid != cur_tid:
+                            attached = bool(user32.AttachThreadInput(fg_tid, cur_tid, True))
+                        try:
+                            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                            user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)  # HWND_TOPMOST | SWP_SHOWWINDOW
+                            user32.SetForegroundWindow(hwnd)
+                            user32.BringWindowToTop(hwnd)
+                        finally:
+                            if attached:
+                                user32.AttachThreadInput(fg_tid, cur_tid, False)
 
-                def _release_topmost():
-                    time.sleep(0.25)
-                    try:
-                        win.on_top = False
-                        if os.name == "nt":
-                            hwnd2 = ctypes.windll.user32.FindWindowW(None, "Phy Download Manager")
-                            if hwnd2:
-                                ctypes.windll.user32.SetWindowPos(hwnd2, -2, 0, 0, 0, 0, 0x0001 | 0x0002)  # HWND_NOTOPMOST
-                    except Exception:
-                        pass
+                if not keep_topmost:
+                    def _release_topmost():
+                        time.sleep(0.35)
+                        set_window_topmost(False)
 
-                threading.Thread(target=_release_topmost, daemon=True).start()
+                    threading.Thread(target=_release_topmost, daemon=True).start()
             except Exception as e:
                 log_error("Main", f"show_main_window error: {e}", exc=e)
         else:
@@ -241,6 +355,12 @@ def run_standalone_desktop(url: str, port: int):
                 icon.stop()
             except Exception:
                 pass
+            pwin = popup_ref.get("win")
+            if pwin is not None:
+                try:
+                    pwin.destroy()
+                except Exception:
+                    pass
             win = window_ref.get("win")
             if win is not None:
                 try:
@@ -277,6 +397,31 @@ def run_standalone_desktop(url: str, port: int):
         )
         window_ref["win"] = win
         fastapi_app.state.show_window_cb = show_main_window
+        fastapi_app.state.set_topmost_cb = set_window_topmost
+        fastapi_app.state.show_popup_cb = show_popup_window
+        fastapi_app.state.hide_popup_cb = hide_popup_window
+
+        popup_win = webview.create_window(
+            "Phy Download Popup",
+            f"{url}/static/popup.html",
+            width=470,
+            height=330,
+            resizable=False,
+            frameless=True,
+            easy_drag=True,
+            on_top=True,
+            hidden=True,
+            background_color="#0f172a"
+        )
+        popup_ref["win"] = popup_win
+
+        def on_popup_closing():
+            if not is_quitting:
+                popup_win.hide()
+                return False
+            return True
+
+        popup_win.events.closing += on_popup_closing
 
         def on_closing():
             if not is_quitting and tray_ref.get("icon") is not None:
