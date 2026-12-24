@@ -288,11 +288,19 @@ def run_standalone_desktop(url: str, port: int):
         win.events.closing += on_closing
         win.events.shown += _apply_window_icon
         _schedule_window_icon()
+
+        def _on_webview_ready():
+            if start_in_tray:
+                try:
+                    win.hide()
+                except Exception:
+                    pass
+
         ico_arg = next((str(c) for c in (BUNDLE_DIR / "phy_icon.ico", BASE_DIR / "phy_icon.ico") if c.exists()), None)
         try:
-            webview.start(icon=ico_arg) if ico_arg else webview.start()
+            webview.start(_on_webview_ready, icon=ico_arg) if ico_arg else webview.start(_on_webview_ready)
         except TypeError:
-            webview.start()
+            webview.start(_on_webview_ready)
         return
     except Exception as e:
         log_error("Main", f"WebView2 fallback ke browser: {e}", exc=e)
@@ -303,18 +311,53 @@ def run_standalone_desktop(url: str, port: int):
         time.sleep(1)
 
 
+def _acquire_single_instance_mutex():
+    """Acquire a Windows named mutex to guarantee only one app instance runs."""
+    if os.name != "nt":
+        return None, True
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        mutex = kernel32.CreateMutexW(None, False, "Local\\PhyDownloadManager_SingleInstance")
+        already_exists = kernel32.GetLastError() == 183  # ERROR_ALREADY_EXISTS
+        return mutex, not already_exists
+    except Exception:
+        return None, True
+
+
+def _focus_existing_window_native():
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW(None, "Phy Download Manager")
+        if hwnd:
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002)
+            user32.SetForegroundWindow(hwnd)
+            user32.BringWindowToTop(hwnd)
+            user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x0001 | 0x0002)
+    except Exception:
+        pass
+
+
+def _activate_existing_instance(url: str):
+    if "--tray" in sys.argv or "--minimized" in sys.argv:
+        return
+    if wait_for_server(url, timeout_sec=5.0):
+        _post_api(url, "/api/window/show")
+    _focus_existing_window_native()
+
+
 if __name__ == "__main__":
     port = 9614
     url = f"http://127.0.0.1:{port}"
+    _instance_mutex, is_primary = _acquire_single_instance_mutex()
 
-    if is_port_in_use(port) and check_phy_running(url):
-        print("Phy Download Manager sudah berjalan di latar belakang.")
-        try:
-            import webview
-            webview.create_window("Phy Download Manager", url, width=1160, height=740, background_color="#0f172a")
-            webview.start()
-        except Exception:
-            open_browser_fallback(url)
+    if not is_primary or (is_port_in_use(port) and check_phy_running(url)):
+        print("Phy Download Manager sudah berjalan. Membuka jendela yang sudah ada...")
+        _activate_existing_instance(url)
         sys.exit(0)
 
     print("=====================================================")

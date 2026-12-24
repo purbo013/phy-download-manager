@@ -774,10 +774,14 @@ async def get_autostart_status():
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_READ) as key:
-            val, _ = winreg.QueryValueEx(key, "PhyDownloader")
-            return {"supported": True, "enabled": bool(val)}
-    except FileNotFoundError:
-        return {"supported": True, "enabled": False}
+            for name in ("PhyDownloadManager", "PhyDownloader"):
+                try:
+                    val, _ = winreg.QueryValueEx(key, name)
+                    if val:
+                        return {"supported": True, "enabled": True}
+                except FileNotFoundError:
+                    continue
+            return {"supported": True, "enabled": False}
     except Exception:
         return {"supported": True, "enabled": False}
 
@@ -789,6 +793,11 @@ async def set_autostart_status(req: AutoStartReq):
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as key:
+            # Always remove legacy duplicate key
+            try:
+                winreg.DeleteValue(key, "PhyDownloader")
+            except FileNotFoundError:
+                pass
             if req.enabled:
                 if getattr(sys, "frozen", False):
                     cmd = f'"{sys.executable}" --tray'
@@ -797,10 +806,10 @@ async def set_autostart_status(req: AutoStartReq):
                     pyw_exe = py_exe.replace("python.exe", "pythonw.exe")
                     runner = pyw_exe if os.path.exists(pyw_exe) else py_exe
                     cmd = f'"{runner}" "{BASE_DIR / "main.py"}" --tray'
-                winreg.SetValueEx(key, "PhyDownloader", 0, winreg.REG_SZ, cmd)
+                winreg.SetValueEx(key, "PhyDownloadManager", 0, winreg.REG_SZ, cmd)
             else:
                 try:
-                    winreg.DeleteValue(key, "PhyDownloader")
+                    winreg.DeleteValue(key, "PhyDownloadManager")
                 except FileNotFoundError:
                     pass
         return {"success": True, "enabled": req.enabled}
@@ -938,6 +947,18 @@ async def add_client_log(req: ClientLogReq):
 
 
 # Updater Endpoints
+@app.post("/api/window/show")
+async def show_desktop_window():
+    show_cb = getattr(app.state, "show_window_cb", None)
+    if callable(show_cb):
+        try:
+            show_cb()
+            return {"success": True}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+    return {"success": False}
+
+
 @app.get("/api/version")
 async def get_version():
     return Updater.get_current_version()

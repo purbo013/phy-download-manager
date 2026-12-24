@@ -94,6 +94,10 @@ def _register_windows_metadata(install_dir: Path, exe_path: Path, uninstaller_cm
 
     run_key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, run_key_path) as key:
+        try:
+            winreg.DeleteValue(key, "PhyDownloader")
+        except FileNotFoundError:
+            pass
         winreg.SetValueEx(key, APP_ID, 0, winreg.REG_SZ, f'"{exe_path}" --tray')
 
 
