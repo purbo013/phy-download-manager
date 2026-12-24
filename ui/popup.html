@@ -15,7 +15,7 @@
     html, body {
       width: 100%;
       height: 100%;
-      background: #0f172a;
+      background: #0b1120;
       color: #f8fafc;
       overflow: hidden;
       user-select: none;
@@ -25,27 +25,37 @@
       height: 100%;
       display: flex;
       flex-direction: column;
-      background: linear-gradient(180deg, #162033 0%, #0f172a 100%);
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      border-radius: 10px;
+      background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.14), transparent 45%),
+                  linear-gradient(180deg, #131c31 0%, #0b1120 100%);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 12px;
       overflow: hidden;
+      position: relative;
+    }
+    .top-accent {
+      height: 3px;
+      width: 100%;
+      background: linear-gradient(90deg, #2563eb 0%, #38bdf8 55%, #10b981 100%);
+      flex-shrink: 0;
     }
     .popup-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 16px;
+      padding: 11px 16px;
       border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-      background: rgba(15, 23, 42, 0.65);
+      background: rgba(15, 23, 42, 0.72);
       cursor: move;
       -webkit-app-region: drag;
+      flex-shrink: 0;
     }
     .popup-title {
       display: flex;
       align-items: center;
       gap: 9px;
-      font-size: 14px;
-      font-weight: 600;
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
       color: #f8fafc;
     }
     .popup-title img {
@@ -53,11 +63,28 @@
       height: 18px;
       object-fit: contain;
     }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      -webkit-app-region: no-drag;
+    }
+    .cat-pill {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 9999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: #7dd3fc;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
     .btn-close-x {
       width: 26px;
       height: 26px;
       border: none;
-      border-radius: 6px;
+      border-radius: 7px;
       background: transparent;
       color: #94a3b8;
       font-size: 18px;
@@ -66,61 +93,182 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      -webkit-app-region: no-drag;
+      transition: background 0.15s ease, color 0.15s ease;
     }
     .btn-close-x:hover {
-      background: rgba(148, 163, 184, 0.15);
-      color: #f8fafc;
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
     }
     .popup-body {
       flex: 1;
-      padding: 16px;
+      padding: 12px 16px;
       display: flex;
       flex-direction: column;
+      gap: 9px;
+      overflow-y: auto;
+    }
+    .hero-card {
+      display: flex;
+      align-items: center;
       gap: 12px;
-      overflow: hidden;
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .file-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      flex-shrink: 0;
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.25), rgba(56, 189, 248, 0.2));
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      text-transform: uppercase;
+    }
+    .file-badge.programs { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.35); color: #6ee7b7; }
+    .file-badge.videos { background: rgba(139, 92, 246, 0.18); border-color: rgba(139, 92, 246, 0.38); color: #c4b5fd; }
+    .file-badge.compressed { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.35); color: #fcd34d; }
+    .file-badge.music { background: rgba(236, 72, 153, 0.16); border-color: rgba(236, 72, 153, 0.35); color: #f9a8d4; }
+    .file-badge.documents { background: rgba(59, 130, 246, 0.18); border-color: rgba(59, 130, 246, 0.38); color: #93c5fd; }
+    .hero-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
     .field-label {
-      font-size: 12px;
+      font-size: 11px;
+      font-weight: 600;
       color: #94a3b8;
-      margin-bottom: 5px;
-      display: block;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .size-pill {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #34d399;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      padding: 2px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .size-pill.loading {
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(245, 158, 11, 0.25);
     }
     .text-input {
       width: 100%;
-      padding: 9px 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(148, 163, 184, 0.24);
-      background: #0b1322;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: #080d1a;
       color: #f8fafc;
       font-size: 13px;
+      font-weight: 500;
       outline: none;
       user-select: text;
     }
     .text-input:focus {
       border-color: #3b82f6;
-      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.22);
     }
-    .info-box {
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(148, 163, 184, 0.16);
-      background: rgba(11, 19, 34, 0.72);
-      font-size: 11.5px;
-      color: #94a3b8;
-      line-height: 1.55;
+    .meta-panel {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 8px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      background: rgba(15, 23, 42, 0.62);
     }
-    .info-row {
+    .meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .meta-key {
+      color: #94a3b8;
+      font-weight: 500;
+      width: 82px;
+      flex-shrink: 0;
+    }
+    .meta-val {
+      flex: 1;
+      min-width: 0;
+      color: #e2e8f0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      user-select: text;
+    }
+    .mini-btn {
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(30, 41, 59, 0.9);
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .mini-btn:hover {
+      background: rgba(59, 130, 246, 0.22);
+      border-color: rgba(59, 130, 246, 0.45);
+      color: #ffffff;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .stat-card {
+      padding: 8px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      background: rgba(15, 23, 42, 0.65);
+    }
+    .stat-label {
+      font-size: 10.5px;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .stat-val {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #f8fafc;
+      margin-top: 2px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .info-row strong {
-      color: #cbd5e1;
-      font-weight: 600;
+    .stat-val.good { color: #34d399; }
+    .stat-val.warn { color: #fbbf24; }
+    .progress-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
     .progress-name {
       font-size: 13.5px;
@@ -130,38 +278,25 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .progress-pct {
+      font-size: 14px;
+      font-weight: 700;
+      color: #38bdf8;
+      flex-shrink: 0;
+    }
     .progress-bar-bg {
       width: 100%;
-      height: 10px;
+      height: 11px;
       border-radius: 9999px;
-      background: #0b1322;
-      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: #080d1a;
+      border: 1px solid rgba(148, 163, 184, 0.2);
       overflow: hidden;
     }
     .progress-bar-fill {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, #2563eb 0%, #38bdf8 100%);
+      background: linear-gradient(90deg, #2563eb 0%, #38bdf8 60%, #10b981 100%);
       transition: width 0.2s ease;
-    }
-    .stats-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px 12px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(148, 163, 184, 0.16);
-      background: rgba(11, 19, 34, 0.72);
-      font-size: 12px;
-    }
-    .stat-label {
-      color: #94a3b8;
-      font-size: 11px;
-    }
-    .stat-val {
-      color: #f8fafc;
-      font-weight: 600;
-      margin-top: 2px;
     }
     .popup-footer {
       padding: 12px 16px;
@@ -170,7 +305,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      background: rgba(15, 23, 42, 0.55);
+      background: rgba(15, 23, 42, 0.72);
+      flex-shrink: 0;
     }
     .btn-group {
       display: flex;
@@ -187,30 +323,34 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      transition: background 0.15s ease, opacity 0.15s ease;
+      transition: transform 0.1s ease, background 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:active:not(:disabled) {
+      transform: scale(0.98);
     }
     .btn:disabled {
       opacity: 0.6;
       cursor: not-allowed;
     }
     .btn-primary {
-      background: #2563eb;
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
       color: #ffffff;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
     }
     .btn-primary:hover:not(:disabled) {
-      background: #1d4ed8;
+      background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
     }
     .btn-danger-outline {
       background: rgba(239, 68, 68, 0.12);
       border-color: rgba(239, 68, 68, 0.3);
-      color: #f87171;
+      color: #fca5a5;
     }
     .btn-danger-outline:hover:not(:disabled) {
       background: rgba(239, 68, 68, 0.22);
     }
     .btn-secondary {
       background: rgba(148, 163, 184, 0.14);
-      border-color: rgba(148, 163, 184, 0.22);
+      border-color: rgba(148, 163, 184, 0.24);
       color: #e2e8f0;
     }
     .btn-secondary:hover:not(:disabled) {
@@ -223,46 +363,93 @@
 </head>
 <body>
   <div class="popup-shell">
+    <div class="top-accent"></div>
     <div class="popup-header">
       <div class="popup-title">
         <img src="/static/icon.png" alt="Phy DM">
         <span id="popupHeaderTitle">Unduhan Terdeteksi</span>
       </div>
-      <button class="btn-close-x" id="btnCloseX" title="Tutup">&times;</button>
+      <div class="header-right">
+        <span class="cat-pill" id="headerCatPill">FILE</span>
+        <button class="btn-close-x" id="btnCloseX" title="Tutup">&times;</button>
+      </div>
     </div>
 
-    <!-- View 1: Confirm Download -->
+    <!-- View 1: Confirm Download (IDMX-style Info) -->
     <div id="viewConfirm" class="popup-body">
-      <div>
-        <label class="field-label" for="confirmFilename">Nama File</label>
-        <input type="text" id="confirmFilename" class="text-input" placeholder="nama_file.ext">
+      <div class="hero-card">
+        <div class="file-badge" id="confirmFileBadge">FILE</div>
+        <div class="hero-main">
+          <div class="hero-top">
+            <span class="field-label">Nama File</span>
+            <span class="size-pill loading" id="confirmSizePill">Memeriksa ukuran...</span>
+          </div>
+          <input type="text" id="confirmFilename" class="text-input" placeholder="nama_file.ext">
+        </div>
       </div>
-      <div class="info-box">
-        <div class="info-row"><strong>URL:</strong> <span id="confirmUrl">-</span></div>
-        <div class="info-row"><strong>Simpan ke:</strong> <span id="confirmDir">-</span></div>
+
+      <div class="meta-panel">
+        <div class="meta-row">
+          <span class="meta-key">URL</span>
+          <span class="meta-val" id="confirmUrl" title="">-</span>
+          <button class="mini-btn" id="btnCopyUrl" title="Salin URL">Salin</button>
+        </div>
+        <div class="meta-row">
+          <span class="meta-key">Simpan ke</span>
+          <span class="meta-val" id="confirmDir" title="">-</span>
+          <button class="mini-btn" id="btnBrowseDir" title="Pilih Folder">Ubah...</button>
+        </div>
+      </div>
+
+      <div class="meta-grid">
+        <div class="stat-card">
+          <div class="stat-label">Sumber / Domain</div>
+          <div class="stat-val" id="confirmDomain">-</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Dukungan Resume</div>
+          <div class="stat-val" id="confirmResume">Memeriksa...</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Kategori</div>
+          <div class="stat-val" id="confirmCategory">-</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Tipe Konten</div>
+          <div class="stat-val" id="confirmMime">Memeriksa...</div>
+        </div>
       </div>
     </div>
 
     <!-- View 2: Progress -->
     <div id="viewProgress" class="popup-body hidden">
-      <div class="progress-name" id="progFilename">-</div>
-      <div class="progress-bar-bg">
-        <div class="progress-bar-fill" id="progBar"></div>
+      <div class="hero-card">
+        <div class="file-badge" id="progFileBadge">FILE</div>
+        <div class="hero-main">
+          <div class="progress-header">
+            <div class="progress-name" id="progFilename">-</div>
+            <div class="progress-pct" id="progPct">0%</div>
+          </div>
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" id="progBar"></div>
+          </div>
+        </div>
       </div>
-      <div class="stats-grid">
-        <div>
-          <div class="stat-label">Progres / Ukuran</div>
-          <div class="stat-val" id="progSize">0%</div>
+
+      <div class="meta-grid">
+        <div class="stat-card">
+          <div class="stat-label">Terunduh / Ukuran</div>
+          <div class="stat-val" id="progSize">-</div>
         </div>
-        <div>
-          <div class="stat-label">Kecepatan</div>
-          <div class="stat-val" id="progSpeed">-</div>
+        <div class="stat-card">
+          <div class="stat-label">Kecepatan Transfer</div>
+          <div class="stat-val good" id="progSpeed">-</div>
         </div>
-        <div>
+        <div class="stat-card">
           <div class="stat-label">Status</div>
           <div class="stat-val" id="progStatus">Menghubungkan...</div>
         </div>
-        <div>
+        <div class="stat-card">
           <div class="stat-label">Sisa Waktu (ETA)</div>
           <div class="stat-val" id="progEta">-</div>
         </div>
@@ -271,10 +458,22 @@
 
     <!-- View 3: Complete -->
     <div id="viewComplete" class="popup-body hidden">
-      <div class="progress-name" id="compFilename">-</div>
-      <div class="info-box">
-        <div class="info-row"><strong>Status:</strong> Unduhan selesai</div>
-        <div class="info-row"><strong>Lokasi:</strong> <span id="compPath">-</span></div>
+      <div class="hero-card">
+        <div class="file-badge programs">OK</div>
+        <div class="hero-main">
+          <div class="field-label">Unduhan Selesai</div>
+          <div class="progress-name" id="compFilename">-</div>
+        </div>
+      </div>
+      <div class="meta-panel">
+        <div class="meta-row">
+          <span class="meta-key">Ukuran</span>
+          <span class="meta-val" id="compSize">-</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-key">Lokasi</span>
+          <span class="meta-val" id="compPath">-</span>
+        </div>
       </div>
     </div>
 
@@ -287,7 +486,7 @@
     <!-- Footer Progress -->
     <div id="footerProgress" class="popup-footer hidden">
       <button class="btn btn-secondary" id="btnTogglePause">Jeda</button>
-      <button class="btn btn-primary" id="btnHideProgress">Tutup</button>
+      <button class="btn btn-primary" id="btnHideProgress">Sembunyikan</button>
     </div>
 
     <!-- Footer Complete -->
@@ -304,6 +503,7 @@
     let currentMode = "confirm";
     let currentId = null;
     let currentItem = null;
+    let selectedSaveDir = "";
     let ws = null;
 
     function formatBytes(bytes) {
@@ -327,6 +527,17 @@
       if (m < 60) return `${m} mnt ${r} dtk`;
       const h = Math.floor(m / 60);
       return `${h} jam ${m % 60} mnt`;
+    }
+
+    function getExtLabel(filename) {
+      const m = String(filename || "").match(/\.([a-zA-Z0-9]{1,5})$/);
+      return m ? m[1].toUpperCase() : "FILE";
+    }
+
+    function applyFileBadge(el, filename, category) {
+      if (!el) return;
+      el.textContent = getExtLabel(filename);
+      el.className = "file-badge " + String(category || "").toLowerCase();
     }
 
     function setView(mode) {
@@ -357,15 +568,18 @@
     }
 
     function renderProgress(data) {
-      const total = Number(data.total_bytes || 0);
+      const total = Number(data.total_bytes || (currentItem && currentItem.total_bytes) || 0);
       const downloaded = Number(data.downloaded_bytes || 0);
       const speed = Number(data.speed_bps || 0);
       const pct = total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : 0;
+      const fname = data.filename || (currentItem && currentItem.filename) || "-";
 
-      document.getElementById("progFilename").textContent = data.filename || (currentItem && currentItem.filename) || "-";
+      applyFileBadge(document.getElementById("progFileBadge"), fname, currentItem && currentItem.category);
+      document.getElementById("progFilename").textContent = fname;
+      document.getElementById("progPct").textContent = `${pct}%`;
       document.getElementById("progBar").style.width = `${pct}%`;
       document.getElementById("progSize").textContent = total > 0
-        ? `${pct}% (${formatBytes(downloaded)} / ${formatBytes(total)})`
+        ? `${formatBytes(downloaded)} / ${formatBytes(total)}`
         : formatBytes(downloaded);
       document.getElementById("progSpeed").textContent = formatSpeed(speed);
       const st = data.status || "downloading";
@@ -374,6 +588,61 @@
 
       const eta = speed > 0 && total > downloaded ? (total - downloaded) / speed : 0;
       document.getElementById("progEta").textContent = formatEta(eta);
+    }
+
+    async function probeMetadata(downloadId) {
+      const sizePill = document.getElementById("confirmSizePill");
+      const resumeEl = document.getElementById("confirmResume");
+      const mimeEl = document.getElementById("confirmMime");
+      const domainEl = document.getElementById("confirmDomain");
+      const catEl = document.getElementById("confirmCategory");
+      const headerPill = document.getElementById("headerCatPill");
+
+      try {
+        const res = await fetch(`/api/downloads/${downloadId}/probe-info`);
+        const info = await res.json();
+        if (currentId !== downloadId) return;
+
+        if (info.domain) domainEl.textContent = info.domain;
+        if (info.category) {
+          catEl.textContent = info.category;
+          headerPill.textContent = `${getExtLabel(info.filename || currentItem.filename)} · ${info.category}`;
+        }
+
+        const totalBytes = Number(info.total_bytes || 0);
+        if (totalBytes > 0) {
+          sizePill.textContent = formatBytes(totalBytes);
+          sizePill.classList.remove("loading");
+          if (currentItem) currentItem.total_bytes = totalBytes;
+        } else {
+          sizePill.textContent = "Ukuran tidak diketahui";
+          sizePill.classList.add("loading");
+        }
+
+        if (info.can_resume) {
+          resumeEl.textContent = `Ya (${info.segments_count || 8}x Multi-Segment)`;
+          resumeEl.className = "stat-val good";
+        } else {
+          resumeEl.textContent = "Tidak (Single Stream)";
+          resumeEl.className = "stat-val warn";
+        }
+
+        mimeEl.textContent = info.content_type && info.content_type !== "-" ? info.content_type : getExtLabel(info.filename || "");
+
+        const input = document.getElementById("confirmFilename");
+        if (info.filename && currentItem && info.filename !== currentItem.filename) {
+          if (input.value === currentItem.filename) {
+            input.value = info.filename;
+          }
+          currentItem.filename = info.filename;
+          applyFileBadge(document.getElementById("confirmFileBadge"), info.filename, info.category);
+        }
+      } catch (_) {
+        sizePill.textContent = "Siap diunduh";
+        sizePill.classList.remove("loading");
+        resumeEl.textContent = "Auto";
+        mimeEl.textContent = getExtLabel(currentItem && currentItem.filename);
+      }
     }
 
     window.openPopupMode = async function(mode, downloadId) {
@@ -387,20 +656,80 @@
 
       if (mode === "confirm") {
         setView("confirm");
+        selectedSaveDir = item.save_directory || "";
         const input = document.getElementById("confirmFilename");
         input.value = item.filename || "";
         document.getElementById("confirmUrl").textContent = item.url || "-";
-        document.getElementById("confirmDir").textContent = item.save_directory || "-";
+        document.getElementById("confirmUrl").title = item.url || "";
+        document.getElementById("confirmDir").textContent = selectedSaveDir || "-";
+        document.getElementById("confirmDir").title = selectedSaveDir || "";
+        document.getElementById("confirmCategory").textContent = item.category || "Other";
+        document.getElementById("headerCatPill").textContent = `${getExtLabel(item.filename)} · ${item.category || "File"}`;
+        applyFileBadge(document.getElementById("confirmFileBadge"), item.filename, item.category);
+
+        try {
+          document.getElementById("confirmDomain").textContent = new URL(item.url).hostname;
+        } catch (_) {
+          document.getElementById("confirmDomain").textContent = "-";
+        }
+
+        const sizePill = document.getElementById("confirmSizePill");
+        if (Number(item.total_bytes || 0) > 0) {
+          sizePill.textContent = formatBytes(item.total_bytes);
+          sizePill.classList.remove("loading");
+        } else {
+          sizePill.textContent = "Memeriksa ukuran...";
+          sizePill.classList.add("loading");
+        }
+
+        document.getElementById("confirmResume").textContent = "Memeriksa...";
+        document.getElementById("confirmResume").className = "stat-val";
+        document.getElementById("confirmMime").textContent = "Memeriksa...";
+
         setTimeout(() => input.focus(), 50);
+        probeMetadata(downloadId);
       } else if (mode === "progress") {
         setView("progress");
+        document.getElementById("headerCatPill").textContent = item.category || "Downloading";
         renderProgress(item);
       } else if (mode === "complete") {
         setView("complete");
+        document.getElementById("headerCatPill").textContent = "SELESAI";
         document.getElementById("compFilename").textContent = item.filename || "-";
+        document.getElementById("compSize").textContent = Number(item.total_bytes || 0) > 0 ? formatBytes(item.total_bytes) : "-";
         document.getElementById("compPath").textContent = item.save_directory
           ? `${item.save_directory}\\${item.filename}`
           : (item.filename || "-");
+      }
+    };
+
+    document.getElementById("btnCopyUrl").onclick = async () => {
+      if (!currentItem || !currentItem.url) return;
+      try {
+        await navigator.clipboard.writeText(currentItem.url);
+        const btn = document.getElementById("btnCopyUrl");
+        btn.textContent = "Tersalin";
+        setTimeout(() => { btn.textContent = "Salin"; }, 1200);
+      } catch (_) {}
+    };
+
+    document.getElementById("btnBrowseDir").onclick = async () => {
+      const btn = document.getElementById("btnBrowseDir");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/popup/browse-folder", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ initial_dir: selectedSaveDir })
+        });
+        const data = await res.json();
+        if (data.success && data.path) {
+          selectedSaveDir = data.path;
+          document.getElementById("confirmDir").textContent = selectedSaveDir;
+          document.getElementById("confirmDir").title = selectedSaveDir;
+        }
+      } finally {
+        btn.disabled = false;
       }
     };
 
@@ -422,15 +751,21 @@
       if (!currentId || !currentItem) return;
       const btn = document.getElementById("btnStartConfirm");
       const newName = document.getElementById("confirmFilename").value.trim();
+      const dirChanged = selectedSaveDir && selectedSaveDir !== currentItem.save_directory;
+      const nameChanged = newName && newName !== currentItem.filename;
       btn.disabled = true;
       try {
-        if (newName && newName !== currentItem.filename) {
+        if (nameChanged || dirChanged) {
           await fetch(`/api/downloads/${currentId}/move-rename`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ new_filename: newName })
+            body: JSON.stringify({
+              new_filename: nameChanged ? newName : currentItem.filename,
+              new_dir: dirChanged ? selectedSaveDir : currentItem.save_directory
+            })
           }).catch(() => {});
-          currentItem.filename = newName;
+          if (nameChanged) currentItem.filename = newName;
+          if (dirChanged) currentItem.save_directory = selectedSaveDir;
         }
         await fetch(`/api/downloads/${currentId}/resume`, { method: "POST" });
         setView("progress");

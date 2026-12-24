@@ -231,13 +231,40 @@ def run_standalone_desktop(url: str, port: int):
 
     popup_ref = {"win": None}
 
-    def _focus_hwnd_topmost(hwnd, keep_topmost: bool = True):
+    def _center_and_focus_hwnd_topmost(hwnd, keep_topmost: bool = True):
         if not hwnd or os.name != "nt":
             return
         try:
             import ctypes
+            from ctypes import wintypes
             user32 = ctypes.windll.user32
             kernel32 = ctypes.windll.kernel32
+
+            class MONITORINFO(ctypes.Structure):
+                _fields_ = [
+                    ("cbSize", wintypes.DWORD),
+                    ("rcMonitor", wintypes.RECT),
+                    ("rcWork", wintypes.RECT),
+                    ("dwFlags", wintypes.DWORD),
+                ]
+
+            rect = wintypes.RECT()
+            user32.GetWindowRect(hwnd, ctypes.byref(rect))
+            win_w = max(100, rect.right - rect.left)
+            win_h = max(100, rect.bottom - rect.top)
+
+            hmon = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+            mi = MONITORINFO()
+            mi.cbSize = ctypes.sizeof(MONITORINFO)
+            if hmon and user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+                work = mi.rcWork
+            else:
+                work = wintypes.RECT()
+                user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0)  # SPI_GETWORKAREA
+
+            px = work.left + max(0, (work.right - work.left - win_w) // 2)
+            py = work.top + max(0, (work.bottom - work.top - win_h) // 2)
+
             fg_hwnd = user32.GetForegroundWindow()
             fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
             cur_tid = kernel32.GetCurrentThreadId()
@@ -247,7 +274,7 @@ def run_standalone_desktop(url: str, port: int):
             try:
                 user32.ShowWindow(hwnd, 9)  # SW_RESTORE
                 insert_after = -1 if keep_topmost else -2
-                user32.SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)
+                user32.SetWindowPos(hwnd, insert_after, px, py, 0, 0, 0x0001 | 0x0040)  # SWP_NOSIZE | SWP_SHOWWINDOW
                 user32.SetForegroundWindow(hwnd)
                 user32.BringWindowToTop(hwnd)
             finally:
@@ -262,17 +289,6 @@ def run_standalone_desktop(url: str, port: int):
             return
         try:
             import json as _json
-            if os.name == "nt":
-                import ctypes
-                user32 = ctypes.windll.user32
-                sw = user32.GetSystemMetrics(0)
-                sh = user32.GetSystemMetrics(1)
-                px = max(0, (sw - 470) // 2)
-                py = max(0, (sh - 330) // 2)
-                try:
-                    pwin.move(px, py)
-                except Exception:
-                    pass
             try:
                 pwin.evaluate_js(f"window.openPopupMode({_json.dumps(mode)}, {_json.dumps(download_id)})")
             except Exception:
@@ -282,7 +298,7 @@ def run_standalone_desktop(url: str, port: int):
             if os.name == "nt":
                 import ctypes
                 hwnd = ctypes.windll.user32.FindWindowW(None, "Phy Download Popup")
-                _focus_hwnd_topmost(hwnd, keep_topmost=True)
+                _center_and_focus_hwnd_topmost(hwnd, keep_topmost=True)
         except Exception as e:
             log_error("Main", f"show_popup_window error: {e}", exc=e)
 
@@ -404,8 +420,8 @@ def run_standalone_desktop(url: str, port: int):
         popup_win = webview.create_window(
             "Phy Download Popup",
             f"{url}/static/popup.html",
-            width=470,
-            height=330,
+            width=540,
+            height=495,
             resizable=False,
             frameless=True,
             easy_drag=True,

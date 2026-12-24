@@ -964,6 +964,89 @@ async def add_client_log(req: ClientLogReq):
 
 
 # Updater Endpoints
+@app.get("/api/downloads/{download_id}/probe-info")
+async def probe_download_info(download_id: str):
+    rec = await db.get_download(download_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Download not found")
+    from urllib.parse import urlparse
+    domain = urlparse(rec.get("url", "")).netloc or "-"
+    if rec.get("is_media"):
+        return {
+            "success": True,
+            "total_bytes": int(rec.get("total_bytes") or 0),
+            "can_resume": bool(rec.get("can_resume", 0)),
+            "content_type": "media/stream",
+            "filename": rec.get("filename", ""),
+            "category": rec.get("category", "Videos"),
+            "segments_count": int(rec.get("segments_count") or 8),
+            "domain": domain,
+        }
+    try:
+        from core.downloader import DownloadTask, _is_placeholder_filename
+        task = DownloadTask(rec)
+        info = await asyncio.wait_for(task.probe(), timeout=12.0)
+        updates: Dict[str, Any] = {
+            "total_bytes": int(info.get("total_bytes") or 0),
+            "can_resume": 1 if (info.get("accept_ranges") and int(info.get("total_bytes") or 0) > 0) else 0,
+            "etag": info.get("etag", "") or "",
+            "last_modified": info.get("last_modified", "") or "",
+        }
+        probed_name = info.get("filename") or ""
+        if probed_name and _is_placeholder_filename(rec.get("filename", ""), download_id):
+            updates["filename"] = sanitize_filename(probed_name)
+            updates["category"] = detect_category(updates["filename"])
+        await db.update_download(download_id, updates)
+        return {
+            "success": True,
+            "total_bytes": updates["total_bytes"],
+            "can_resume": bool(updates["can_resume"]),
+            "content_type": info.get("content_type") or "-",
+            "filename": updates.get("filename", rec.get("filename", "")),
+            "category": updates.get("category", rec.get("category", "Other")),
+            "segments_count": int(rec.get("segments_count") or 8),
+            "domain": domain,
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "total_bytes": int(rec.get("total_bytes") or 0),
+            "can_resume": bool(rec.get("can_resume", 1)),
+            "content_type": "-",
+            "filename": rec.get("filename", ""),
+            "category": rec.get("category", "Other"),
+            "segments_count": int(rec.get("segments_count") or 8),
+            "domain": domain,
+            "error": str(e),
+        }
+
+
+@app.post("/api/popup/browse-folder")
+async def popup_browse_folder(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    initial_dir = str(body.get("initial_dir") or "").strip()
+
+    def _pick():
+        import tkinter as tk
+        from tkinter import filedialog
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        chosen = filedialog.askdirectory(
+            parent=root,
+            title="Pilih Folder Simpan Unduhan",
+            initialdir=initial_dir if initial_dir and os.path.isdir(initial_dir) else None,
+        )
+        root.destroy()
+        return chosen or ""
+
+    selected = await asyncio.to_thread(_pick)
+    return {"success": bool(selected), "path": os.path.normpath(selected) if selected else ""}
+
+
 @app.post("/api/popup/hide")
 async def hide_popup_window_api():
     hide_cb = getattr(app.state, "hide_popup_cb", None)
