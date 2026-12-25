@@ -238,7 +238,6 @@ def run_standalone_desktop(url: str, port: int):
             import ctypes
             from ctypes import wintypes
             user32 = ctypes.windll.user32
-            kernel32 = ctypes.windll.kernel32
 
             class MONITORINFO(ctypes.Structure):
                 _fields_ = [
@@ -265,27 +264,11 @@ def run_standalone_desktop(url: str, port: int):
             px = max(work.left, work.right - win_w - 16)
             py = max(work.top, work.bottom - win_h - 16)
 
-            fg_hwnd = user32.GetForegroundWindow()
-            fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
-            cur_tid = kernel32.GetCurrentThreadId()
-            attached = False
-            if fg_tid and fg_tid != cur_tid:
-                attached = bool(user32.AttachThreadInput(fg_tid, cur_tid, True))
-            try:
-                insert_after = -1 if keep_topmost else -2
-                flags = 0x0001  # SWP_NOSIZE
-                if show_now:
-                    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-                    flags |= 0x0040  # SWP_SHOWWINDOW
-                else:
-                    flags |= 0x0010  # SWP_NOACTIVATE
-                user32.SetWindowPos(hwnd, insert_after, px, py, 0, 0, flags)
-                if show_now:
-                    user32.SetForegroundWindow(hwnd)
-                    user32.BringWindowToTop(hwnd)
-            finally:
-                if attached:
-                    user32.AttachThreadInput(fg_tid, cur_tid, False)
+            insert_after = -1 if keep_topmost else -2
+            flags = 0x0001 | 0x0010  # SWP_NOSIZE | SWP_NOACTIVATE
+            if show_now:
+                flags = 0x0001 | 0x0040 | 0x0010  # SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE
+            user32.SetWindowPos(hwnd, insert_after, px, py, 0, 0, flags)
         except Exception:
             pass
 
@@ -293,25 +276,25 @@ def run_standalone_desktop(url: str, port: int):
         pwin = popup_ref.get("win")
         if pwin is None:
             return
-        try:
-            import json as _json
-            if os.name == "nt":
-                import ctypes
-                hwnd = ctypes.windll.user32.FindWindowW(None, "Phy Download Popup")
-                if hwnd:
-                    _position_popup_bottom_right(hwnd, keep_topmost=True, show_now=False)
+
+        def _show_async():
             try:
-                pwin.evaluate_js(f"window.openPopupMode({_json.dumps(mode)}, {_json.dumps(download_id)})")
-            except Exception:
-                pass
-            pwin.show()
-            pwin.on_top = True
-            if os.name == "nt":
-                import ctypes
-                hwnd = ctypes.windll.user32.FindWindowW(None, "Phy Download Popup")
-                _position_popup_bottom_right(hwnd, keep_topmost=True, show_now=True)
-        except Exception as e:
-            log_error("Main", f"show_popup_window error: {e}", exc=e)
+                if os.name == "nt":
+                    import ctypes
+                    hwnd = ctypes.windll.user32.FindWindowW(None, "Phy Download Popup")
+                    if hwnd:
+                        _position_popup_bottom_right(hwnd, keep_topmost=True, show_now=False)
+                pwin.show()
+                pwin.on_top = True
+                if os.name == "nt":
+                    import ctypes
+                    hwnd = ctypes.windll.user32.FindWindowW(None, "Phy Download Popup")
+                    if hwnd:
+                        _position_popup_bottom_right(hwnd, keep_topmost=True, show_now=True)
+            except Exception as e:
+                log_error("Main", f"show_popup_window error: {e}", exc=e)
+
+        threading.Thread(target=_show_async, daemon=True).start()
 
     def hide_popup_window():
         pwin = popup_ref.get("win")

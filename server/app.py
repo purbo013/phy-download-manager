@@ -219,6 +219,8 @@ def _trigger_popup(mode: str, download_id: str, settings: dict) -> bool:
     popup_cb = getattr(app.state, "show_popup_cb", None)
     if callable(popup_cb):
         try:
+            app.state.pending_popup = {"mode": mode, "download_id": download_id}
+            asyncio.create_task(broadcast_ws({"type": "popup_open", "mode": mode, "download_id": download_id}))
             popup_cb(mode, download_id)
             return True
         except Exception:
@@ -1051,8 +1053,14 @@ async def popup_browse_folder(request: Request):
     return {"success": bool(selected), "path": os.path.normpath(selected) if selected else ""}
 
 
+@app.get("/api/popup/pending")
+async def get_pending_popup():
+    return getattr(app.state, "pending_popup", None) or {}
+
+
 @app.post("/api/popup/hide")
 async def hide_popup_window_api():
+    app.state.pending_popup = {}
     hide_cb = getattr(app.state, "hide_popup_cb", None)
     if callable(hide_cb):
         try:

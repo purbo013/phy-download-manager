@@ -805,13 +805,27 @@
       await hidePopupWindow();
     };
 
+    async function syncPendingPopup() {
+      try {
+        const res = await fetch("/api/popup/pending");
+        if (!res.ok) return;
+        const p = await res.json();
+        if (p && p.download_id && (p.download_id !== currentId || p.mode !== currentMode)) {
+          await window.openPopupMode(p.mode || "confirm", p.download_id);
+        }
+      } catch (_) {}
+    }
+
     function connectWs() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       ws = new WebSocket(`${proto}//${location.host}/ws`);
+      ws.onopen = () => syncPendingPopup();
       ws.onmessage = async (ev) => {
         try {
           const msg = JSON.parse(ev.data);
-          if ((msg.type === "progress" || msg.type === "media_progress") && msg.download_id === currentId && currentMode === "progress") {
+          if (msg.type === "popup_open" && msg.download_id) {
+            await window.openPopupMode(msg.mode || "confirm", msg.download_id);
+          } else if ((msg.type === "progress" || msg.type === "media_progress") && msg.download_id === currentId && currentMode === "progress") {
             renderProgress(msg);
           } else if (msg.type === "completed" && msg.download_id === currentId && currentMode === "progress") {
             let notifyMode = "dialog";
@@ -834,7 +848,12 @@
       };
       ws.onclose = () => setTimeout(connectWs, 1500);
     }
+    window.addEventListener("focus", syncPendingPopup);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) syncPendingPopup();
+    });
     connectWs();
+    syncPendingPopup();
   </script>
 </body>
 </html>
