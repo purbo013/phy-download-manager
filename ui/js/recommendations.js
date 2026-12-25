@@ -105,6 +105,9 @@ function getErrorRecommendation(errMsg) {
   if (msg.includes("unable to extract title") || msg.includes("certificate_verify_failed") || msg.includes("hostname mismatch") || msg.includes("getaddrinfo") || msg.includes("failed to resolve") || msg.includes("remotedisconnected") || msg.includes("connection aborted")) {
     return "Rekomendasi: Koneksi diputus/diblokir ISP — buka di browser (VPN/DoH) lalu unduh via Browser Bridge di ekstensi";
   }
+  if (msg.includes("503") || msg.includes("429") || msg.includes("rate-limit")) {
+    return "Rekomendasi: Server membatasi koneksi paralel (503/429) — Phy DM otomatis beralih ke 1 koneksi; jika tetap ditolak, unduh via Browser Bridge";
+  }
   if (msg.includes("472") || msg.includes("403") || msg.includes("forbidden") || msg.includes("unauthorized")) {
     return "Rekomendasi: Server menolak IP/sesi luar browser — gunakan Browser Bridge di ekstensi browser";
   }

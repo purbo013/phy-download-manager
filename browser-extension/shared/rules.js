@@ -7,6 +7,8 @@
     "403",
     "472",
     "401",
+    "429",
+    "503",
     "forbidden",
     "browser bridge",
     "certificate",

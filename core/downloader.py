@@ -67,6 +67,11 @@ class SegmentWorker:
                             raise RangeNotSupportedError(
                                 f"Server returned HTTP 200 instead of 206 for segment {self.segment_num}"
                             )
+                        if resp.status_code in (429, 503):
+                            # CDN rate-limited parallel connections -> fall back to single-stream
+                            raise RangeNotSupportedError(
+                                f"Server membatasi koneksi paralel (HTTP {resp.status_code}) pada segmen {self.segment_num}"
+                            )
                         if resp.status_code != 206:
                             raise Exception(f"HTTP status {resp.status_code} on segment {self.segment_num}")
 
@@ -479,48 +484,53 @@ class DownloadTask:
                 resume_from = self.downloaded_bytes
                 req_headers["Range"] = f"bytes={resume_from}-"
 
-        async with client.stream("GET", self.url, headers=req_headers, timeout=60.0) as resp:
-            if resp.status_code not in (200, 206):
-                raise Exception(f"HTTP status {resp.status_code}")
+        for attempt in range(3):
+            async with client.stream("GET", self.url, headers=req_headers, timeout=60.0) as resp:
+                if resp.status_code in (429, 503) and attempt < 2 and not self._stop_event.is_set():
+                    await asyncio.sleep(1.5 * (attempt + 1))
+                    continue
+                if resp.status_code not in (200, 206):
+                    raise Exception(f"HTTP status {resp.status_code}")
 
-            # If we asked for resume but server returned 200, restart from 0 cleanly
-            if resp.status_code == 200:
-                resume_from = 0
-                self.downloaded_bytes = 0
-                self.last_bytes = 0
-                if self.segments:
-                    self.segments[0]["current_offset"] = 0
-                    self.segments[0]["is_finished"] = 0
-
-            # Update total_bytes if server provides it now
-            if self.total_bytes <= 0:
-                raw_cl = resp.headers.get("content-length", "")
-                if raw_cl.isdigit():
-                    self.total_bytes = int(raw_cl) + resume_from
+                # If we asked for resume but server returned 200, restart from 0 cleanly
+                if resp.status_code == 200:
+                    resume_from = 0
+                    self.downloaded_bytes = 0
+                    self.last_bytes = 0
                     if self.segments:
-                        self.segments[0]["end_offset"] = max(0, self.total_bytes - 1)
-                    await db.update_download(self.id, {"total_bytes": self.total_bytes})
+                        self.segments[0]["current_offset"] = 0
+                        self.segments[0]["is_finished"] = 0
 
-            mode = "r+b" if (resume_from > 0 and os.path.exists(self.temp_path)) else "wb"
-            file_handle = open(self.temp_path, mode)
-            try:
-                if resume_from > 0:
-                    file_handle.seek(resume_from)
-                    file_handle.truncate(resume_from)
+                # Update total_bytes if server provides it now
+                if self.total_bytes <= 0:
+                    raw_cl = resp.headers.get("content-length", "")
+                    if raw_cl.isdigit():
+                        self.total_bytes = int(raw_cl) + resume_from
+                        if self.segments:
+                            self.segments[0]["end_offset"] = max(0, self.total_bytes - 1)
+                        await db.update_download(self.id, {"total_bytes": self.total_bytes})
 
-                async for chunk in resp.aiter_bytes(chunk_size=CHUNK_SIZE):
-                    if self._stop_event.is_set():
-                        break
-                    if not chunk:
-                        continue
-                    chunk_len = len(chunk)
-                    await asyncio.to_thread(file_handle.write, chunk)
-                    await self._on_chunk_progress(0, chunk_len, self.downloaded_bytes + chunk_len)
-                    if self.speed_limiter:
-                        await self.speed_limiter.throttle(chunk_len)
-                await asyncio.to_thread(file_handle.flush)
-            finally:
-                file_handle.close()
+                mode = "r+b" if (resume_from > 0 and os.path.exists(self.temp_path)) else "wb"
+                file_handle = open(self.temp_path, mode)
+                try:
+                    if resume_from > 0:
+                        file_handle.seek(resume_from)
+                        file_handle.truncate(resume_from)
+
+                    async for chunk in resp.aiter_bytes(chunk_size=CHUNK_SIZE):
+                        if self._stop_event.is_set():
+                            break
+                        if not chunk:
+                            continue
+                        chunk_len = len(chunk)
+                        await asyncio.to_thread(file_handle.write, chunk)
+                        await self._on_chunk_progress(0, chunk_len, self.downloaded_bytes + chunk_len)
+                        if self.speed_limiter:
+                            await self.speed_limiter.throttle(chunk_len)
+                    await asyncio.to_thread(file_handle.flush)
+                finally:
+                    file_handle.close()
+                return
 
     async def start(self):
         self.status = "downloading"
@@ -650,11 +660,18 @@ class DownloadTask:
                             )
                             self.workers.append(w)
                             worker_coros.append(w.run(client, file_handle, self.file_lock))
+                        tasks = [asyncio.create_task(c) for c in worker_coros]
                         try:
-                            await asyncio.gather(*worker_coros)
+                            await asyncio.gather(*tasks)
                             await asyncio.to_thread(file_handle.flush)
                         except RangeNotSupportedError:
-                            # Server lied about Range support -> fall back cleanly to single stream
+                            # Stop sibling segment workers before falling back to single stream
+                            for w in self.workers:
+                                w.is_paused = True
+                            for t in tasks:
+                                if not t.done():
+                                    t.cancel()
+                            await asyncio.gather(*tasks, return_exceptions=True)
                             file_handle.close()
                             file_handle = None
                             self.can_resume = False
@@ -668,6 +685,7 @@ class DownloadTask:
                                 "is_finished": 0
                             }]
                             await db.update_download(self.id, {"can_resume": 0, "downloaded_bytes": 0})
+                            await asyncio.sleep(0.8)
                             await self._download_single_stream(client)
                     finally:
                         if file_handle is not None:
