@@ -360,7 +360,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     })
       .then(r => r.json().catch(() => ({})))
       .then(data => {
-        if (data && data.download_id && !data.native_popup) {
+        if (data && data.download_id && data.native_popup === false) {
           notifyTabDownloadProgress(
             tab && tab.id,
             data.download_id,
@@ -390,7 +390,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     })
       .then(r => r.json().catch(() => ({})))
       .then(data => {
-        if (data && data.download_id) {
+        if (data && data.download_id && data.native_popup === false) {
           notifyTabDownloadProgress(tab && tab.id, data.download_id, (tab && tab.title) || "Web Video", "Best Quality");
         }
       })
@@ -472,7 +472,7 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
         })
       });
       const addData = await addRes.json().catch(() => ({}));
-      if (addRes.ok && addData && addData.download_id && !addData.native_popup) {
+      if (addRes.ok && addData && addData.download_id && addData.native_popup === false) {
         notifyTabDownloadProgress(
           downloadItem.tabId,
           addData.download_id,
@@ -520,7 +520,16 @@ async function getNetscapeCookies(url) {
   }
 }
 
+const activeBridgeUrls = new Set();
+
 async function handleBridgeDownload(url, filename, referrer, isHlsHint, sendResponse) {
+  if (!url) {
+    return sendResponse({ success: false, error: "URL kosong" });
+  }
+  if (activeBridgeUrls.has(url)) {
+    return sendResponse({ success: false, error: "Unduhan untuk video ini sudah berjalan." });
+  }
+  activeBridgeUrls.add(url);
   let downloadId = null;
   try {
     const isHlsUrl = String(url || "").toLowerCase().split("?")[0].endsWith(".m3u8") || Boolean(isHlsHint);
@@ -602,13 +611,17 @@ async function handleBridgeDownload(url, filename, referrer, isHlsHint, sendResp
       downloadId = initData.download_id;
       sendResponse({ success: true, data: { download_id: downloadId, native_popup: Boolean(initData.native_popup) } });
 
-      for (const segUrl of segUrls) {
-        const segResp = await fetch(segUrl, { credentials: "include" });
+      for (let sIdx = 0; sIdx < segUrls.length; sIdx++) {
+        const segResp = await fetch(segUrls[sIdx], { credentials: "include" });
         if (!segResp.ok) throw new Error(`Segmen HLS HTTP ${segResp.status}`);
         const buf = new Uint8Array(await segResp.arrayBuffer());
+        const segPct = Math.min(99, Math.round(((sIdx + 1) / segUrls.length) * 100));
         await fetch(`${PHY_API}/api/bridge/chunk/${downloadId}`, {
           method: "POST",
-          headers: { "Content-Type": "application/octet-stream" },
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "X-Bridge-Progress": String(segPct)
+          },
           body: buf
         });
       }
@@ -679,6 +692,8 @@ async function handleBridgeDownload(url, filename, referrer, isHlsHint, sendResp
     } else {
       sendResponse({ success: false, offline: true, error: err.message });
     }
+  } finally {
+    activeBridgeUrls.delete(url);
   }
 }
 

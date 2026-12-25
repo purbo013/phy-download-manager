@@ -605,7 +605,8 @@ async def bridge_chunk(download_id: str, request: Request):
     new_bytes = int(rec.get("downloaded_bytes") or 0) + len(chunk)
     total_bytes = int(rec.get("total_bytes") or 0)
     await db.update_download(download_id, {"downloaded_bytes": new_bytes, "status": "downloading"})
-    await broadcast_ws({
+    prog_hdr = request.headers.get("x-bridge-progress")
+    payload = {
         "type": "progress",
         "download_id": download_id,
         "filename": rec["filename"],
@@ -614,7 +615,10 @@ async def bridge_chunk(download_id: str, request: Request):
         "speed_bps": len(chunk),
         "segments": [],
         "status": "downloading"
-    })
+    }
+    if prog_hdr and prog_hdr.isdigit():
+        payload["progress_percent"] = min(99, max(0, int(prog_hdr)))
+    await broadcast_ws(payload)
     return {"success": True, "downloaded_bytes": new_bytes}
 
 

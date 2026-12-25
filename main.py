@@ -293,11 +293,6 @@ def run_standalone_desktop(url: str, port: int):
 
         def _show_async():
             try:
-                px, py = _get_bottom_right_pos(540, 495)
-                try:
-                    pwin.move(px, py)
-                except Exception:
-                    pass
                 pwin.show()
                 if os.name == "nt":
                     import ctypes

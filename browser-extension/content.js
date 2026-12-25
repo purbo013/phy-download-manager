@@ -429,7 +429,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
             }, (brResp) => {
               if (brResp && brResp.success && brResp.data && brResp.data.download_id) {
                 closePopup();
-                showDownloadProgressPopup(brResp.data.download_id, title, qualityLabel + " (Bridge)", fallbackBridgeUrl, true);
+                showDownloadProgressPopup(brResp.data.download_id, title, qualityLabel + " (Bridge)", fallbackBridgeUrl, true, false, "", brResp.data.native_popup !== false);
               }
             });
             return;
@@ -506,7 +506,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
             }, (brResp) => {
               if (brResp && brResp.success && brResp.data && brResp.data.download_id) {
                 closePopup();
-                showDownloadProgressPopup(brResp.data.download_id, title, qualityLabel + " (Bridge)", fallbackBridgeUrl, true);
+                showDownloadProgressPopup(brResp.data.download_id, title, qualityLabel + " (Bridge)", fallbackBridgeUrl, true, false, "", brResp.data.native_popup !== false);
               } else if (statusEl) {
                 statusEl.textContent = "Gagal: " + errMsg;
                 statusEl.style.color = "#dc2626";
@@ -926,9 +926,13 @@ function createIDMPanel(videoEl) {
         <span class="idm-quality-badge">${opt.height || (opt.type === "audio" ? "MP3" : "MP4")}</span>
       `;
 
+      let lastClickTs = 0;
       item.onclick = (e) => {
         e.stopPropagation();
         e.preventDefault();
+        const now = Date.now();
+        if (now - lastClickTs < 1500) return;
+        lastClickTs = now;
         menu.classList.remove("show");
 
         const chosenUrl = opt.bridge_url || opt.direct_url || opt.stream_url || "";
@@ -969,7 +973,7 @@ function createIDMPanel(videoEl) {
                 useBridgeNow,
                 false,
                 "",
-                Boolean(resp.data.native_popup)
+                resp.data.native_popup !== false
               );
             } else if (resp && resp.offline) {
               alert("Phy Download Manager belum berjalan (port 9614 offline).\nSilakan jalankan Run.bat terlebih dahulu lalu coba lagi.");
