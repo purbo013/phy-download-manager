@@ -2136,8 +2136,8 @@ function getDownloadMethodBadge(d) {
 function getErrorRecommendation(errMsg) {
   const msg = String(errMsg || "").toLowerCase();
   if (!msg) return "";
-  if (msg.includes("unable to extract title") || msg.includes("certificate_verify_failed") || msg.includes("hostname mismatch") || msg.includes("getaddrinfo") || msg.includes("failed to resolve")) {
-    return "Rekomendasi: Terblokir DNS/ISP — buka di browser (VPN/DoH) lalu unduh via Browser Bridge di ekstensi";
+  if (msg.includes("unable to extract title") || msg.includes("certificate_verify_failed") || msg.includes("hostname mismatch") || msg.includes("getaddrinfo") || msg.includes("failed to resolve") || msg.includes("remotedisconnected") || msg.includes("connection aborted")) {
+    return "Rekomendasi: Koneksi diputus/diblokir ISP — buka di browser (VPN/DoH) lalu unduh via Browser Bridge di ekstensi";
   }
   if (msg.includes("472") || msg.includes("403") || msg.includes("forbidden") || msg.includes("unauthorized")) {
     return "Rekomendasi: Server menolak IP/sesi luar browser — gunakan Browser Bridge di ekstensi browser";

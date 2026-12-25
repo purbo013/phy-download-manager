@@ -430,7 +430,11 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
             lowerErr.includes("getaddrinfo") ||
             lowerErr.includes("failed to resolve") ||
             lowerErr.includes("timed out") ||
-            lowerErr.includes("timeout");
+            lowerErr.includes("timeout") ||
+            lowerErr.includes("remotedisconnected") ||
+            lowerErr.includes("connection aborted") ||
+            lowerErr.includes("transporterror") ||
+            lowerErr.includes("unable to download webpage");
           if (
             fallbackBridgeUrl &&
             !bridgeTried &&
