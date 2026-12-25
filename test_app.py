@@ -152,7 +152,7 @@ async def run_tests():
         })
         assert r_init.status_code == 200
         b_id = r_init.json()["download_id"]
-        r_chk = await ac.post(f"/api/bridge/chunk/{b_id}", content=b"hello world")
+        r_chk = await ac.post(f"/api/bridge/chunk/{b_id}", content=b"hello world", headers={"X-Bridge-Progress": "50"})
         assert r_chk.status_code == 200
         r_cmp = await ac.post(f"/api/bridge/complete/{b_id}")
         assert r_cmp.status_code == 200
@@ -162,6 +162,19 @@ async def run_tests():
         r_cs = await ac.get(f"/api/downloads/{b_id}/checksum")
         assert r_cs.status_code == 200
         assert r_cs.json()["md5"] == "5eb63bbbe01eeed093cb22bb8f5acdc3"
+
+        r_ver = await ac.get("/api/version")
+        assert r_ver.status_code == 200 and "native_popup" in r_ver.json()
+
+        r_pend = await ac.get("/api/popup/pending")
+        assert r_pend.status_code == 200
+
+        r_badd = await ac.post("/add-download", json={"url": "https://example.com/demo.zip", "filename": "demo.zip"})
+        assert r_badd.status_code == 200
+        badd_json = r_badd.json()
+        assert badd_json["download_id"] == badd_json["id"]
+        assert "auto_started" in badd_json and "native_popup" in badd_json
+        await db.delete_download(badd_json["download_id"])
 
         r_auto_cfg = await ac.get("/api/settings/autostart")
         assert r_auto_cfg.status_code == 200
