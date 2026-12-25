@@ -231,7 +231,7 @@ def run_standalone_desktop(url: str, port: int):
 
     popup_ref = {"win": None}
 
-    def _center_and_focus_hwnd_topmost(hwnd, keep_topmost: bool = True):
+    def _position_popup_bottom_right(hwnd, keep_topmost: bool = True, show_now: bool = True):
         if not hwnd or os.name != "nt":
             return
         try:
@@ -262,8 +262,8 @@ def run_standalone_desktop(url: str, port: int):
                 work = wintypes.RECT()
                 user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0)  # SPI_GETWORKAREA
 
-            px = work.left + max(0, (work.right - work.left - win_w) // 2)
-            py = work.top + max(0, (work.bottom - work.top - win_h) // 2)
+            px = max(work.left, work.right - win_w - 16)
+            py = max(work.top, work.bottom - win_h - 16)
 
             fg_hwnd = user32.GetForegroundWindow()
             fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
@@ -272,11 +272,17 @@ def run_standalone_desktop(url: str, port: int):
             if fg_tid and fg_tid != cur_tid:
                 attached = bool(user32.AttachThreadInput(fg_tid, cur_tid, True))
             try:
-                user32.ShowWindow(hwnd, 9)  # SW_RESTORE
                 insert_after = -1 if keep_topmost else -2
-                user32.SetWindowPos(hwnd, insert_after, px, py, 0, 0, 0x0001 | 0x0040)  # SWP_NOSIZE | SWP_SHOWWINDOW
-                user32.SetForegroundWindow(hwnd)
-                user32.BringWindowToTop(hwnd)
+                flags = 0x0001  # SWP_NOSIZE
+                if show_now:
+                    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                    flags |= 0x0040  # SWP_SHOWWINDOW
+                else:
+                    flags |= 0x0010  # SWP_NOACTIVATE
+                user32.SetWindowPos(hwnd, insert_after, px, py, 0, 0, flags)
+                if show_now:
+                    user32.SetForegroundWindow(hwnd)
+                    user32.BringWindowToTop(hwnd)
             finally:
                 if attached:
                     user32.AttachThreadInput(fg_tid, cur_tid, False)
@@ -289,6 +295,11 @@ def run_standalone_desktop(url: str, port: int):
             return
         try:
             import json as _json
+            if os.name == "nt":
+                import ctypes
+                hwnd = ctypes.windll.user32.FindWindowW(None, "Phy Download Popup")
+                if hwnd:
+                    _position_popup_bottom_right(hwnd, keep_topmost=True, show_now=False)
             try:
                 pwin.evaluate_js(f"window.openPopupMode({_json.dumps(mode)}, {_json.dumps(download_id)})")
             except Exception:
@@ -298,7 +309,7 @@ def run_standalone_desktop(url: str, port: int):
             if os.name == "nt":
                 import ctypes
                 hwnd = ctypes.windll.user32.FindWindowW(None, "Phy Download Popup")
-                _center_and_focus_hwnd_topmost(hwnd, keep_topmost=True)
+                _position_popup_bottom_right(hwnd, keep_topmost=True, show_now=True)
         except Exception as e:
             log_error("Main", f"show_popup_window error: {e}", exc=e)
 
@@ -451,6 +462,14 @@ def run_standalone_desktop(url: str, port: int):
         _schedule_window_icon()
 
         def _on_webview_ready():
+            if os.name == "nt":
+                try:
+                    import ctypes
+                    hwnd = ctypes.windll.user32.FindWindowW(None, "Phy Download Popup")
+                    if hwnd:
+                        _position_popup_bottom_right(hwnd, keep_topmost=True, show_now=False)
+                except Exception:
+                    pass
             if start_in_tray:
                 try:
                     win.hide()

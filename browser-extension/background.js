@@ -360,7 +360,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     })
       .then(r => r.json().catch(() => ({})))
       .then(data => {
-        if (data && data.download_id) {
+        if (data && data.download_id && !data.native_popup) {
           notifyTabDownloadProgress(
             tab && tab.id,
             data.download_id,
@@ -472,7 +472,7 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
         })
       });
       const addData = await addRes.json().catch(() => ({}));
-      if (addRes.ok && addData && addData.download_id) {
+      if (addRes.ok && addData && addData.download_id && !addData.native_popup) {
         notifyTabDownloadProgress(
           downloadItem.tabId,
           addData.download_id,

@@ -212,9 +212,25 @@ async def get_all_downloads():
     return items
 
 
+def _trigger_popup(mode: str, download_id: str, settings: dict) -> bool:
+    show_popup = settings.get("show_progress_window", "true") == "true"
+    if not show_popup and mode != "confirm":
+        return False
+    popup_cb = getattr(app.state, "show_popup_cb", None)
+    if callable(popup_cb):
+        try:
+            popup_cb(mode, download_id)
+            return True
+        except Exception:
+            pass
+    return False
+
+
 @app.post("/api/downloads")
 async def add_download(req: AddDownloadReq):
     url = _validate_url(req.url)
+    settings = await db.get_settings()
+    auto_start = req.auto_start if req.auto_start is not None else (settings.get("start_immediately", "false") == "true")
     d_id = await queue_mgr.add_download(
         url=url,
         filename=req.filename,
@@ -223,9 +239,10 @@ async def add_download(req: AddDownloadReq):
         cookies=req.cookies or "",
         user_agent=req.user_agent or "",
         referrer=req.referrer or "",
-        auto_start=req.auto_start if req.auto_start is not None else True
+        auto_start=auto_start
     )
-    return {"success": True, "download_id": d_id}
+    native_popup = _trigger_popup("progress" if auto_start else "confirm", d_id, settings)
+    return {"success": True, "download_id": d_id, "native_popup": native_popup}
 
 
 # Standard browser extension endpoint
@@ -243,29 +260,14 @@ async def add_download_from_browser(req: BrowserAddReq):
         auto_start=start_now
     )
     rec = await db.get_download(d_id)
-    show_popup = settings.get("show_progress_window", "true") == "true"
-    if show_popup or not start_now:
-        popup_cb = getattr(app.state, "show_popup_cb", None)
-        if callable(popup_cb):
-            try:
-                popup_cb("confirm" if not start_now else "progress", d_id)
-            except Exception:
-                pass
-        else:
-            show_cb = getattr(app.state, "show_window_cb", None)
-            if callable(show_cb):
-                try:
-                    show_cb(keep_topmost=True)
-                except TypeError:
-                    show_cb()
-                except Exception:
-                    pass
+    native_popup = _trigger_popup("confirm" if not start_now else "progress", d_id, settings)
     return {
         "status": "success",
         "id": d_id,
         "download_id": d_id,
         "filename": (rec or {}).get("filename", req.filename or ""),
-        "auto_started": start_now
+        "auto_started": start_now,
+        "native_popup": native_popup
     }
 
 
@@ -601,7 +603,8 @@ async def bridge_init(req: BridgeInitReq):
     }
     await db.add_download(record)
     await broadcast_ws({"type": "item_added", "item": record})
-    return {"success": True, "download_id": d_id}
+    native_popup = _trigger_popup("progress", d_id, settings)
+    return {"success": True, "download_id": d_id, "native_popup": native_popup}
 
 
 @app.post("/api/bridge/chunk/{download_id}")
@@ -913,7 +916,8 @@ async def download_media(req: MediaDownloadReq):
             referer=req.referer or ""
         )
     )
-    return {"success": True, "download_id": d_id}
+    native_popup = _trigger_popup("progress", d_id, settings)
+    return {"success": True, "download_id": d_id, "native_popup": native_popup}
 
 
 @app.get("/api/browsers")
@@ -1100,7 +1104,9 @@ async def set_desktop_window_topmost(request: Request):
 
 @app.get("/api/version")
 async def get_version():
-    return Updater.get_current_version()
+    info = dict(Updater.get_current_version())
+    info["native_popup"] = callable(getattr(app.state, "show_popup_cb", None))
+    return info
 
 
 @app.get("/api/updater/check")

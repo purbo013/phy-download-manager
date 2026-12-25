@@ -571,7 +571,12 @@
       const total = Number(data.total_bytes || (currentItem && currentItem.total_bytes) || 0);
       const downloaded = Number(data.downloaded_bytes || 0);
       const speed = Number(data.speed_bps || 0);
-      const pct = total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : 0;
+      let pct = total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : 0;
+      if (data.progress !== undefined && data.progress !== null) {
+        pct = Math.max(pct, Math.min(100, Math.round(Number(data.progress))));
+      } else if (data.progress_percent !== undefined && data.progress_percent !== null) {
+        pct = Math.max(pct, Math.min(100, Math.round(Number(data.progress_percent))));
+      }
       const fname = data.filename || (currentItem && currentItem.filename) || "-";
 
       applyFileBadge(document.getElementById("progFileBadge"), fname, currentItem && currentItem.category);
@@ -580,14 +585,14 @@
       document.getElementById("progBar").style.width = `${pct}%`;
       document.getElementById("progSize").textContent = total > 0
         ? `${formatBytes(downloaded)} / ${formatBytes(total)}`
-        : formatBytes(downloaded);
-      document.getElementById("progSpeed").textContent = formatSpeed(speed);
+        : (downloaded > 0 ? formatBytes(downloaded) : "-");
+      document.getElementById("progSpeed").textContent = data.speed_str || formatSpeed(speed);
       const st = data.status || "downloading";
       document.getElementById("progStatus").textContent = st === "paused" ? "Dijeda" : (st === "completed" ? "Selesai" : "Mengunduh...");
       document.getElementById("btnTogglePause").textContent = st === "paused" ? "Lanjutkan" : "Jeda";
 
       const eta = speed > 0 && total > downloaded ? (total - downloaded) / speed : 0;
-      document.getElementById("progEta").textContent = formatEta(eta);
+      document.getElementById("progEta").textContent = data.eta_str || formatEta(eta);
     }
 
     async function probeMetadata(downloadId) {
@@ -806,12 +811,24 @@
       ws.onmessage = async (ev) => {
         try {
           const msg = JSON.parse(ev.data);
-          if (msg.type === "progress" && msg.download_id === currentId && currentMode === "progress") {
+          if ((msg.type === "progress" || msg.type === "media_progress") && msg.download_id === currentId && currentMode === "progress") {
             renderProgress(msg);
           } else if (msg.type === "completed" && msg.download_id === currentId && currentMode === "progress") {
-            await window.openPopupMode("complete", currentId);
+            let notifyMode = "dialog";
+            try {
+              const cfgRes = await fetch("/api/settings");
+              if (cfgRes.ok) {
+                const cfg = await cfgRes.json();
+                notifyMode = cfg.notify_mode || (cfg.notify_on_complete === "false" ? "none" : "dialog");
+              }
+            } catch (_) {}
+            if (notifyMode === "none") {
+              await hidePopupWindow();
+            } else {
+              await window.openPopupMode("complete", currentId);
+            }
           } else if (msg.type === "error" && msg.download_id === currentId && currentMode === "progress") {
-            document.getElementById("progStatus").textContent = "Gagal";
+            document.getElementById("progStatus").textContent = "Gagal: " + (msg.error || "Terjadi kesalahan");
           }
         } catch (_) {}
       };

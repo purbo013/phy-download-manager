@@ -9,6 +9,7 @@ let searchQuery = "";
 let notifyOnComplete = true;
 let notifyModeSetting = "notification";
 let showProgressWindowSetting = true;
+let hasNativePopup = false;
 let doubleClickAction = localStorage.getItem("phy_dblclick") || "open";
 let contextTargetId = null;
 let dateFilterPeriod = "all"; // day | week | month | year | all
@@ -352,7 +353,7 @@ function handleWsMessage(msg) {
     const newItemId = msg.type === "item_added" ? (msg.download_id || (msg.item && msg.item.id)) : null;
     const completedId = msg.type === "completed" ? msg.download_id : null;
     loadDownloads().then(() => {
-      if (newItemId && showProgressWindowSetting && !document.hidden && !document.querySelector(".modal-overlay.open, .modal-overlay.show")) {
+      if (!hasNativePopup && newItemId && showProgressWindowSetting && !document.hidden && !document.querySelector(".modal-overlay.open, .modal-overlay.show")) {
         const addedItem = downloads.find((d) => d.id === newItemId);
         if (addedItem && addedItem.status !== "paused") {
           openDetailModal(newItemId);
@@ -363,7 +364,7 @@ function handleWsMessage(msg) {
           const doneItem = downloads.find((d) => d.id === completedId);
           if (doneItem) updateDetailModal(doneItem);
         }
-        if (notifyModeSetting === "dialog") {
+        if (!hasNativePopup && notifyModeSetting === "dialog") {
           showCompleteDialog(completedId);
         }
       }
@@ -984,12 +985,13 @@ document.addEventListener("DOMContentLoaded", () => {
     openPlayerModal(playId, "Memutar Media...");
   }
 
-  // Load version
+  // Load version & native popup capability
   fetch("/api/version")
     .then((r) => r.json())
     .then((v) => {
       document.getElementById("versionText").textContent = v.version;
       document.getElementById("currentVerText").textContent = v.version;
+      hasNativePopup = Boolean(v.native_popup);
     })
     .catch(() => {});
 

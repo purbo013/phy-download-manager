@@ -39,7 +39,56 @@ function getTrayStack() {
   return stack;
 }
 
-function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBridgeUrl = null, bridgeTried = false, waitConfirm = false, sourceUrl = "") {
+function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBridgeUrl = null, bridgeTried = false, waitConfirm = false, sourceUrl = "", headlessWatchOnly = false) {
+  if (headlessWatchOnly) {
+    let watchInterval = setInterval(() => {
+      try {
+        chrome.runtime.sendMessage({ type: "GET_DOWNLOAD_STATUS", download_id: downloadId }, (resp) => {
+          if (!resp || !resp.success || !resp.item) return;
+          const item = resp.item;
+          if (item.status === "completed") {
+            const downloadedSize = item.total_bytes || item.downloaded_bytes || 0;
+            if (fallbackBridgeUrl && !bridgeTried && /^https?:\/\//i.test(fallbackBridgeUrl) && downloadedSize > 0 && downloadedSize < 32 * 1024) {
+              clearInterval(watchInterval);
+              const cleanName = (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4";
+              chrome.runtime.sendMessage({ type: "BRIDGE_DOWNLOAD", url: fallbackBridgeUrl, filename: cleanName, referrer: window.location.href }, (brResp) => {
+                if (brResp && brResp.success && brResp.data && brResp.data.download_id) {
+                  showDownloadProgressPopup(brResp.data.download_id, title, qualityLabel + " (Bridge)", fallbackBridgeUrl, true, false, "", Boolean(brResp.data.native_popup));
+                }
+              });
+              return;
+            }
+            clearInterval(watchInterval);
+          } else if (item.status === "error") {
+            const errMsg = item.error_message || "";
+            const lowerErr = errMsg.toLowerCase();
+            const shouldBridge =
+              lowerErr.includes("403") || lowerErr.includes("472") || lowerErr.includes("401") ||
+              lowerErr.includes("forbidden") || lowerErr.includes("browser bridge") || lowerErr.includes("certificate") ||
+              lowerErr.includes("getaddrinfo") || lowerErr.includes("failed to resolve") ||
+              lowerErr.includes("timed out") || lowerErr.includes("timeout") ||
+              lowerErr.includes("remotedisconnected") || lowerErr.includes("connection aborted") ||
+              lowerErr.includes("transporterror") || lowerErr.includes("unable to download webpage");
+            if (fallbackBridgeUrl && !bridgeTried && /^https?:\/\//i.test(fallbackBridgeUrl) && shouldBridge) {
+              clearInterval(watchInterval);
+              const cleanName = (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4";
+              chrome.runtime.sendMessage({ type: "BRIDGE_DOWNLOAD", url: fallbackBridgeUrl, filename: cleanName, referrer: window.location.href }, (brResp) => {
+                if (brResp && brResp.success && brResp.data && brResp.data.download_id) {
+                  showDownloadProgressPopup(brResp.data.download_id, title, qualityLabel + " (Bridge)", fallbackBridgeUrl, true, false, "", Boolean(brResp.data.native_popup));
+                }
+              });
+              return;
+            }
+            clearInterval(watchInterval);
+          }
+        });
+      } catch (e) {
+        clearInterval(watchInterval);
+      }
+    }, 900);
+    return;
+  }
+
   // If this exact downloadId already has a dialog, replace it; otherwise minimize any open dialog to tray
   if (activeDownloadDialogs.has(downloadId)) {
     activeDownloadDialogs.get(downloadId).closePopup();
@@ -911,7 +960,10 @@ function createIDMPanel(videoEl) {
                 title || document.title,
                 opt.label,
                 bridgeFallback,
-                Boolean(opt.bridge_url)
+                Boolean(opt.bridge_url),
+                false,
+                "",
+                Boolean(resp.data.native_popup)
               );
             } else if (resp && resp.offline) {
               alert("Phy Download Manager belum berjalan (port 9614 offline).\nSilakan jalankan Run.bat terlebih dahulu lalu coba lagi.");
