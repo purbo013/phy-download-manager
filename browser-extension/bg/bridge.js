@@ -12,11 +12,8 @@ async function handleBridgeDownload(url, filename, referrer, isHlsHint, sendResp
   let downloadId = null;
   try {
     const isHlsUrl = String(url || "").toLowerCase().split("?")[0].endsWith(".m3u8") || Boolean(isHlsHint);
-    const fetchOpts = { credentials: "include" };
-    if (referrer) {
-      fetchOpts.referrer = referrer;
-    }
-    const resp = await fetch(url, fetchOpts);
+    // Note: MV3 service worker fetch() rejects cross-origin custom `referrer` with TypeError.
+    const resp = await fetch(url, { credentials: "include" });
     if (!resp.ok) {
       return sendResponse({ success: false, error: `Browser fetch HTTP ${resp.status}` });
     }

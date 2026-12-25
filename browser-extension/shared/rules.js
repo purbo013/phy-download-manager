@@ -16,6 +16,9 @@
     "timeout",
     "remotedisconnected",
     "connection aborted",
+    "connectionreseterror",
+    "10054",
+    "forcibly closed",
     "transporterror",
     "unable to download webpage",
   ];
