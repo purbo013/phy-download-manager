@@ -227,6 +227,7 @@ class DownloadTask:
         self.cookies = download_data.get("cookies") or ""
         self.user_agent = download_data.get("user_agent") or DEFAULT_USER_AGENT
         self.referrer = download_data.get("referrer") or ""
+        self.proxy = (download_data.get("proxy") or "").strip() or None
 
         self.event_cb = event_cb
         self.segments: List[Dict[str, Any]] = []
@@ -299,7 +300,7 @@ class DownloadTask:
         verify_attempts = [False] if not getattr(self, "verify_ssl", True) else [True, False]
         for idx, verify_flag in enumerate(verify_attempts):
             try:
-                async with httpx.AsyncClient(follow_redirects=True, timeout=20.0, verify=verify_flag) as client:
+                async with httpx.AsyncClient(follow_redirects=True, timeout=20.0, verify=verify_flag, proxy=self.proxy) as client:
                     # 1. Try HEAD first
                     try:
                         head_resp = await client.head(self.url, headers=headers)
@@ -628,7 +629,7 @@ class DownloadTask:
                 max_keepalive_connections=effective_segments + 4,
                 max_connections=effective_segments + 8
             )
-            async with httpx.AsyncClient(follow_redirects=True, limits=limits, timeout=60.0, verify=getattr(self, "verify_ssl", True)) as client:
+            async with httpx.AsyncClient(follow_redirects=True, limits=limits, timeout=60.0, verify=getattr(self, "verify_ssl", True), proxy=self.proxy) as client:
                 if self.can_resume and effective_segments > 1:
                     file_handle = open(self.temp_path, "r+b")
                     try:

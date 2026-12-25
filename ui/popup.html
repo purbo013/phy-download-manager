@@ -106,6 +106,7 @@
       flex-direction: column;
       gap: 9px;
       overflow-y: auto;
+      overflow-x: hidden;
     }
     .hero-card {
       display: flex;
@@ -246,6 +247,7 @@
       border-radius: 8px;
       border: 1px solid rgba(148, 163, 184, 0.15);
       background: rgba(15, 23, 42, 0.65);
+      min-width: 0;
     }
     .stat-label {
       font-size: 10.5px;
@@ -261,6 +263,14 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    #progStatus {
+      white-space: normal;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      max-height: 52px;
+      overflow-y: auto;
+      line-height: 1.35;
     }
     .stat-val.good { color: #34d399; }
     .stat-val.warn { color: #fbbf24; }

@@ -65,6 +65,7 @@ async def add_download(req: AddDownloadReq, request: Request):
         user_agent=req.user_agent or "",
         referrer=req.referrer or "",
         auto_start=auto_start,
+        proxy=req.proxy or "",
     )
     native_popup = trigger_popup(request.app, "progress" if auto_start else "confirm", d_id, settings)
     return {"success": True, "download_id": d_id, "native_popup": native_popup}
@@ -82,6 +83,7 @@ async def add_download_from_browser(req: BrowserAddReq, request: Request):
         user_agent=req.userAgent or "",
         referrer=req.referrer or req.pageUrl or "",
         auto_start=start_now,
+        proxy=req.proxy or "",
     )
     rec = await db.get_download(d_id)
     native_popup = trigger_popup(request.app, "confirm" if not start_now else "progress", d_id, settings)

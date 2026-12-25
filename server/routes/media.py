@@ -93,6 +93,7 @@ async def probe_media(req: MediaProbeReq):
         cookies_txt=req.cookies_txt or "",
         user_agent=req.user_agent or "",
         referer=req.referer or "",
+        proxy=req.proxy or "",
     )
 
 
@@ -153,6 +154,7 @@ async def download_media(req: MediaDownloadReq, request: Request):
             cookies_txt=req.cookies_txt or "",
             user_agent=req.user_agent or "",
             referer=req.referer or "",
+            proxy=req.proxy or "",
         )
     )
     native_popup = trigger_popup(request.app, "progress", d_id, settings)

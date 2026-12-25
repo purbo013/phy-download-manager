@@ -10,6 +10,7 @@ class AddDownloadReq(BaseModel):
     cookies: Optional[str] = ""
     user_agent: Optional[str] = ""
     referrer: Optional[str] = ""
+    proxy: Optional[str] = ""
     auto_start: Optional[bool] = True
 
 
@@ -20,6 +21,7 @@ class BrowserAddReq(BaseModel):
     userAgent: Optional[str] = ""
     pageUrl: Optional[str] = ""
     referrer: Optional[str] = ""
+    proxy: Optional[str] = ""
 
 
 class MediaProbeReq(BaseModel):
@@ -27,6 +29,7 @@ class MediaProbeReq(BaseModel):
     cookies_txt: Optional[str] = ""
     user_agent: Optional[str] = ""
     referer: Optional[str] = ""
+    proxy: Optional[str] = ""
 
 
 class MediaDownloadReq(BaseModel):
@@ -37,6 +40,7 @@ class MediaDownloadReq(BaseModel):
     cookies_txt: Optional[str] = ""
     user_agent: Optional[str] = ""
     referer: Optional[str] = ""
+    proxy: Optional[str] = ""
 
 
 class BatchDownloadReq(BaseModel):

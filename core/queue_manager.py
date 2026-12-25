@@ -56,6 +56,7 @@ class QueueManager:
         self.active_tasks: Dict[str, DownloadTask] = {}
         self.running_task_handles: Dict[str, asyncio.Task] = {}
         self.starting_ids: Set[str] = set()
+        self.task_proxies: Dict[str, str] = {}
         self.media_grabber: Optional[MediaGrabber] = None
         self.is_running = True
         self.scheduler_task: Optional[asyncio.Task] = None
@@ -151,7 +152,8 @@ class QueueManager:
     async def add_download(self, url: str, filename: Optional[str] = None,
                            save_dir: Optional[str] = None, segments: int = 8,
                            cookies: str = "", user_agent: str = "",
-                           referrer: str = "", auto_start: bool = True) -> str:
+                           referrer: str = "", auto_start: bool = True,
+                           proxy: str = "") -> str:
         settings = await db.get_settings()
         default_dir = settings.get("default_download_dir", os.path.abspath("downloads"))
         speed_limit = int(settings.get("speed_limit_kbps", 0) or 0)
@@ -188,6 +190,8 @@ class QueueManager:
         }
 
         await db.add_download(record)
+        if proxy and proxy.strip():
+            self.task_proxies[download_id] = proxy.strip()
 
         if self.broadcast_cb:
             await self.broadcast_cb({
@@ -237,8 +241,9 @@ class QueueManager:
                     try:
                         nonlocal base_name, save_dir
                         # If added via plain URL without probing title first, probe title now
+                        task_proxy = self.task_proxies.get(download_id, "")
                         if base_name == f"file_{download_id}" or not base_name:
-                            info = await self.media_grabber.get_media_info(d_record["url"])
+                            info = await self.media_grabber.get_media_info(d_record["url"], proxy=task_proxy)
                             if info.get("success") and info.get("title"):
                                 base_name = sanitize_filename(info["title"])
                                 ext = "mp3" if is_audio_format(fmt) else "mp4"
@@ -251,7 +256,8 @@ class QueueManager:
                             url=d_record["url"],
                             format_id=fmt,
                             filename=base_name,
-                            save_dir=save_dir
+                            save_dir=save_dir,
+                            proxy=task_proxy
                         )
                     finally:
                         self.starting_ids.discard(download_id)
@@ -261,6 +267,8 @@ class QueueManager:
                 self.running_task_handles[download_id] = h
                 return
 
+            if download_id in self.task_proxies:
+                d_record["proxy"] = self.task_proxies[download_id]
             task = DownloadTask(d_record, event_cb=self.handle_task_event)
             self.active_tasks[download_id] = task
 

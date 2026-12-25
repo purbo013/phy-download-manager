@@ -75,8 +75,9 @@ class MediaGrabber:
         self.active_streams: Dict[str, Dict[str, Any]] = {}
         self.paused_ids: Set[str] = set()
         self.stream_cookies: Dict[str, str] = {}
+        self.stream_proxies: Dict[str, str] = {}
 
-    async def get_media_info(self, url: str, cookies_txt: str = "", user_agent: str = "", referer: str = "") -> Dict[str, Any]:
+    async def get_media_info(self, url: str, cookies_txt: str = "", user_agent: str = "", referer: str = "", proxy: str = "") -> Dict[str, Any]:
         """Uses yt-dlp to extract video metadata and available qualities."""
         try:
             ytdlp_path = await ensure_ytdlp()
@@ -95,6 +96,8 @@ class MediaGrabber:
             cmd.extend(["--referer", referer])
         if cookie_file:
             cmd.extend(["--cookies", cookie_file])
+        if proxy and proxy.strip():
+            cmd.extend(["--proxy", proxy.strip()])
         cmd.append(url)
 
         try:
@@ -339,7 +342,7 @@ class MediaGrabber:
             self.active_streams[download_id]["status"] = "paused"
         await db.update_download(download_id, {"status": "paused"})
 
-    async def download_stream(self, download_id: str, url: str, format_id: str, filename: str, save_dir: str, cookies_txt: str = "", user_agent: str = "", referer: str = ""):
+    async def download_stream(self, download_id: str, url: str, format_id: str, filename: str, save_dir: str, cookies_txt: str = "", user_agent: str = "", referer: str = "", proxy: str = ""):
         """Downloads stream via yt-dlp + ffmpeg with sanitization and real-time progress."""
         self.paused_ids.discard(download_id)
 
@@ -363,7 +366,10 @@ class MediaGrabber:
         safe_format = format_id if "/" in format_id else f"{format_id}/b/bv*+ba/best"
         if cookies_txt:
             self.stream_cookies[download_id] = cookies_txt
+        if proxy and proxy.strip():
+            self.stream_proxies[download_id] = proxy.strip()
         effective_cookies = cookies_txt or self.stream_cookies.get(download_id, "")
+        effective_proxy = (proxy or "").strip() or self.stream_proxies.get(download_id, "")
         cookie_file = _write_temp_cookies(effective_cookies)
 
         cmd = _build_ytdlp_base_cmd(ytdlp_path=ytdlp_path, ffmpeg_path=ffmpeg_path) + [
@@ -382,6 +388,8 @@ class MediaGrabber:
             cmd.extend(["--referer", referer])
         if cookie_file:
             cmd.extend(["--cookies", cookie_file])
+        if effective_proxy:
+            cmd.extend(["--proxy", effective_proxy])
 
         if is_audio:
             cmd.extend(["-x", "--audio-format", "mp3"])
