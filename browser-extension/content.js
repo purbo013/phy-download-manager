@@ -53,6 +53,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
               const cleanName = (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4";
               chrome.runtime.sendMessage({ type: "BRIDGE_DOWNLOAD", url: fallbackBridgeUrl, filename: cleanName, referrer: window.location.href }, (brResp) => {
                 if (brResp && brResp.success && brResp.data && brResp.data.download_id) {
+                  chrome.runtime.sendMessage({ type: "STOP_DOWNLOAD", download_id: downloadId });
                   showDownloadProgressPopup(brResp.data.download_id, title, qualityLabel + " (Bridge)", fallbackBridgeUrl, true, false, "", Boolean(brResp.data.native_popup));
                 }
               });
@@ -74,6 +75,7 @@ function showDownloadProgressPopup(downloadId, title, qualityLabel, fallbackBrid
               const cleanName = (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4";
               chrome.runtime.sendMessage({ type: "BRIDGE_DOWNLOAD", url: fallbackBridgeUrl, filename: cleanName, referrer: window.location.href }, (brResp) => {
                 if (brResp && brResp.success && brResp.data && brResp.data.download_id) {
+                  chrome.runtime.sendMessage({ type: "STOP_DOWNLOAD", download_id: downloadId });
                   showDownloadProgressPopup(brResp.data.download_id, title, qualityLabel + " (Bridge)", fallbackBridgeUrl, true, false, "", Boolean(brResp.data.native_popup));
                 }
               });
@@ -929,12 +931,16 @@ function createIDMPanel(videoEl) {
         e.preventDefault();
         menu.classList.remove("show");
 
-        const msgPayload = opt.bridge_url
+        const chosenUrl = opt.bridge_url || opt.direct_url || opt.stream_url || "";
+        const needsBrowserBridgeCdn = /(xvideos-cdn\.com|phncdn\.com|ypncdn\.com|r66nv9ed\.com|playcdn\.de|plontrix\.xyz)/i.test(chosenUrl);
+        const useBridgeNow = Boolean(opt.bridge_url || (needsBrowserBridgeCdn && chosenUrl));
+        const msgPayload = useBridgeNow
           ? {
               type: "BRIDGE_DOWNLOAD",
-              url: opt.bridge_url,
+              url: chosenUrl,
               filename: (title || "video").replace(/[\\/*?:"<>|]/g, "_").slice(0, 80) + ".mp4",
-              referrer: opt.referer || window.location.href
+              referrer: opt.referer || window.location.href,
+              is_hls: /\.m3u8(\?|$)/i.test(chosenUrl)
             }
           : opt.direct_url
           ? {
@@ -952,7 +958,7 @@ function createIDMPanel(videoEl) {
             };
 
         try {
-          const bridgeFallback = opt.bridge_url ? null : (opt.direct_url || opt.stream_url || null);
+          const bridgeFallback = useBridgeNow ? null : (opt.direct_url || opt.stream_url || null);
           chrome.runtime.sendMessage(msgPayload, (resp) => {
             if (resp && resp.success && resp.data && resp.data.download_id) {
               showDownloadProgressPopup(
@@ -960,7 +966,7 @@ function createIDMPanel(videoEl) {
                 title || document.title,
                 opt.label,
                 bridgeFallback,
-                Boolean(opt.bridge_url),
+                useBridgeNow,
                 false,
                 "",
                 Boolean(resp.data.native_popup)
