@@ -231,9 +231,9 @@ def run_standalone_desktop(url: str, port: int):
 
     popup_ref = {"win": None}
 
-    def _position_popup_bottom_right(hwnd, keep_topmost: bool = True, show_now: bool = True):
-        if not hwnd or os.name != "nt":
-            return
+    def _get_bottom_right_pos(win_w: int = 540, win_h: int = 495):
+        if os.name != "nt":
+            return (100, 100)
         try:
             import ctypes
             from ctypes import wintypes
@@ -247,27 +247,41 @@ def run_standalone_desktop(url: str, port: int):
                     ("dwFlags", wintypes.DWORD),
                 ]
 
-            rect = wintypes.RECT()
-            user32.GetWindowRect(hwnd, ctypes.byref(rect))
-            win_w = max(100, rect.right - rect.left)
-            win_h = max(100, rect.bottom - rect.top)
-
-            hmon = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+            work = wintypes.RECT()
+            pt = wintypes.POINT()
+            user32.GetCursorPos(ctypes.byref(pt))
+            hmon = user32.MonitorFromPoint(pt, 2)  # MONITOR_DEFAULTTONEAREST
             mi = MONITORINFO()
             mi.cbSize = ctypes.sizeof(MONITORINFO)
             if hmon and user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
                 work = mi.rcWork
             else:
-                work = wintypes.RECT()
                 user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0)  # SPI_GETWORKAREA
 
             px = max(work.left, work.right - win_w - 16)
             py = max(work.top, work.bottom - win_h - 16)
+            return (px, py)
+        except Exception:
+            return (100, 100)
+
+    def _position_popup_bottom_right(hwnd, keep_topmost: bool = True, show_now: bool = True):
+        if not hwnd or os.name != "nt":
+            return
+        try:
+            import ctypes
+            from ctypes import wintypes
+            user32 = ctypes.windll.user32
+
+            rect = wintypes.RECT()
+            user32.GetWindowRect(hwnd, ctypes.byref(rect))
+            win_w = max(100, rect.right - rect.left)
+            win_h = max(100, rect.bottom - rect.top)
+            px, py = _get_bottom_right_pos(win_w, win_h)
 
             insert_after = -1 if keep_topmost else -2
-            flags = 0x0001 | 0x0010  # SWP_NOSIZE | SWP_NOACTIVATE
+            flags = 0x0001 | 0x0010 | 0x4000  # SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS
             if show_now:
-                flags = 0x0001 | 0x0040 | 0x0010  # SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE
+                flags |= 0x0040  # SWP_SHOWWINDOW
             user32.SetWindowPos(hwnd, insert_after, px, py, 0, 0, flags)
         except Exception:
             pass
@@ -279,13 +293,12 @@ def run_standalone_desktop(url: str, port: int):
 
         def _show_async():
             try:
-                if os.name == "nt":
-                    import ctypes
-                    hwnd = ctypes.windll.user32.FindWindowW(None, "Phy Download Popup")
-                    if hwnd:
-                        _position_popup_bottom_right(hwnd, keep_topmost=True, show_now=False)
+                px, py = _get_bottom_right_pos(540, 495)
+                try:
+                    pwin.move(px, py)
+                except Exception:
+                    pass
                 pwin.show()
-                pwin.on_top = True
                 if os.name == "nt":
                     import ctypes
                     hwnd = ctypes.windll.user32.FindWindowW(None, "Phy Download Popup")
@@ -411,11 +424,14 @@ def run_standalone_desktop(url: str, port: int):
         fastapi_app.state.show_popup_cb = show_popup_window
         fastapi_app.state.hide_popup_cb = hide_popup_window
 
+        pop_x, pop_y = _get_bottom_right_pos(540, 495)
         popup_win = webview.create_window(
             "Phy Download Popup",
             f"{url}/static/popup.html",
             width=540,
             height=495,
+            x=pop_x,
+            y=pop_y,
             resizable=False,
             frameless=True,
             easy_drag=True,
